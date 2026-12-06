@@ -1,0 +1,2 @@
+ALTER TABLE "reservations" ADD COLUMN "version" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
+ALTER TABLE "reservations" ADD CONSTRAINT "reservations_version_positive" CHECK ("reservations"."version" > 0);

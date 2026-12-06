@@ -13,6 +13,7 @@
     "db:generate": "pnpm --filter @sekipita/api db:generate",
     "db:migrate": "pnpm --filter @sekipita/api db:migrate",
     "db:seed": "pnpm --filter @sekipita/api db:seed",
-    "env:sync": "bash scripts/sync-env.sh"
+    "env:sync": "bash scripts/sync-env.sh",
+    "test": "pnpm -r --if-present test"
   }
 }

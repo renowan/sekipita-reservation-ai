@@ -30,26 +30,43 @@ export const reservationSchema = z.object({
   status: z.enum(RESERVATION_STATUSES),
   notes: z.string(),
   createdBy: z.enum(CREATED_BY),
+  /** 楽観的排他制御用。更新のたびに +1 される */
+  version: z.number().int().positive(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type Reservation = z.infer<typeof reservationSchema>;
 
-/** 作成・更新時の入力（手作業UIとAI提案の両方で使う） */
-export const reservationInputSchema = z
-  .object({
-    tableId: z.string().min(1),
-    groupId: z.uuid().nullable().optional(),
-    reservationDate: dateSchema,
-    startTime: timeSchema,
-    endTime: timeSchema,
-    guestName: z.string().trim().min(1).max(100),
-    partySize: z.number().int().min(1).max(30),
-    status: z.enum(RESERVATION_STATUSES).default("confirmed"),
-    notes: z.string().max(500).default(""),
+/** 予約の編集可能フィールド（作成・更新で共通） */
+export const reservationFieldsSchema = z.object({
+  tableId: z.string().min(1).max(32),
+  groupId: z.uuid().nullable(),
+  reservationDate: dateSchema,
+  startTime: timeSchema,
+  endTime: timeSchema,
+  guestName: z.string().trim().min(1).max(100),
+  partySize: z.number().int().min(1).max(30),
+  status: z.enum(RESERVATION_STATUSES),
+  notes: z.string().max(500),
+});
+export type ReservationFields = z.infer<typeof reservationFieldsSchema>;
+
+const startBeforeEnd = (v: { startTime: string; endTime: string }) => toMinutes(v.startTime) < toMinutes(v.endTime);
+const START_BEFORE_END = { message: "終了時刻は開始時刻より後にしてください", path: ["endTime"] };
+
+/** 作成時の入力（手作業UIとAI提案の両方で使う） */
+export const reservationInputSchema = reservationFieldsSchema
+  .extend({
+    groupId: reservationFieldsSchema.shape.groupId.default(null),
+    status: reservationFieldsSchema.shape.status.default("confirmed"),
+    notes: reservationFieldsSchema.shape.notes.default(""),
   })
-  .refine((v) => toMinutes(v.startTime) < toMinutes(v.endTime), {
-    message: "終了時刻は開始時刻より後にしてください",
-    path: ["endTime"],
-  });
-export type ReservationInput = z.infer<typeof reservationInputSchema>;
+  .refine(startBeforeEnd, START_BEFORE_END);
+export type ReservationInput = z.input<typeof reservationInputSchema>;
+
+/** 更新後のレコード全体の妥当性チェック（部分更新をマージした結果に使う） */
+export const reservationRecordFieldsSchema = reservationFieldsSchema.refine(startBeforeEnd, START_BEFORE_END);
+
+/** 部分更新（groupId は更新対象外） */
+export const reservationPatchSchema = reservationFieldsSchema.omit({ groupId: true }).partial();
+export type ReservationPatch = z.infer<typeof reservationPatchSchema>;

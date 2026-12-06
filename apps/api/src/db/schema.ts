@@ -35,8 +35,10 @@ export const reservations = pgTable(
     status: varchar("status", { length: 20 }).notNull().default("confirmed"),
     notes: text("notes").notNull().default(""),
     createdBy: varchar("created_by", { length: 16 }).notNull().default("manual"),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+    /** 楽観的排他制御用のバージョン。更新ごとに +1 */
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
   (t) => [
     index("reservations_date_table_idx").on(t.reservationDate, t.tableId),
@@ -45,5 +47,6 @@ export const reservations = pgTable(
     check("reservations_party_size_positive", sql`${t.partySize} > 0`),
     check("reservations_status_valid", sql`${t.status} in ('confirmed', 'tentative', 'seated', 'cancelled')`),
     check("reservations_created_by_valid", sql`${t.createdBy} in ('manual', 'ai')`),
+    check("reservations_version_positive", sql`${t.version} > 0`),
   ],
 );
