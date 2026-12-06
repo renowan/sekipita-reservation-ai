@@ -4,6 +4,7 @@ import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppEnv } from "./env";
 import { requireSession } from "./lib/auth";
+import { aiRoutes } from "./routes/ai";
 import { authRoutes } from "./routes/auth";
 import { demoRoutes } from "./routes/demo";
 import { reservationRoutes } from "./routes/reservations";
@@ -26,6 +27,7 @@ app.route("/auth", authRoutes);
 app.use("*", requireSession);
 app.route("/", reservationRoutes);
 app.route("/demo", demoRoutes);
+app.route("/ai", aiRoutes);
 
 app.onError((err, c) => {
   console.error(err);

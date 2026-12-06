@@ -15,6 +15,13 @@
       "when": 1796551621312,
       "tag": "0001_reservation_version",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796566907234,
+      "tag": "0002_ai_usage",
+      "breakpoints": true
     }
   ]
 }
