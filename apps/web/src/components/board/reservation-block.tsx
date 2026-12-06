@@ -27,6 +27,8 @@ export type ReservationBlockProps = {
   ghost?: boolean;
   /** AI 適用直後のハイライト演出 */
   aiHighlight?: boolean;
+  /** AI の提案プレビュー（add=追加・変更後の位置 / remove=削除される予約） */
+  proposal?: "add" | "remove";
 } & Omit<ComponentProps<"div">, "children">;
 
 /**
@@ -44,6 +46,7 @@ export function ReservationBlock({
   selected,
   ghost,
   aiHighlight,
+  proposal,
   className,
   ...props
 }: ReservationBlockProps) {
@@ -62,13 +65,15 @@ export function ReservationBlock({
         selected && "ring-2 ring-primary ring-offset-1 ring-offset-background",
         ghost && "z-(--z-drag) shadow-lg",
         aiHighlight && "animate-ai-highlight",
+        proposal === "add" && "border-2 border-dashed border-ai bg-ai-subtle/90 text-ai-foreground shadow-md",
+        proposal === "remove" && "border-2 border-dashed border-destructive bg-destructive/10 text-destructive",
         className,
       )}
       {...props}
     >
       <div className="flex min-w-0 items-center gap-1">
         {createdByAi && <Sparkles aria-label="AIが作成" className="size-3 shrink-0 text-ai" />}
-        <span className={cn("truncate font-semibold", status === "cancelled" && "line-through")}>{guestName}</span>
+        <span className={cn("truncate font-semibold", (status === "cancelled" || proposal === "remove") && "line-through")}>{guestName}</span>
         <span className="tabular shrink-0 opacity-80">{partySize}名</span>
       </div>
       {(timeLabel || markers.length > 0) && (

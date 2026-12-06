@@ -24,6 +24,8 @@ type BoardState = {
   editor: EditorState;
   /** 選択中の予約（selectionKey = 結合予約は groupId、それ以外は id） */
   selection: string[];
+  /** AI の提案を適用した直後にハイライトする予約 */
+  highlightIds: string[];
   setDate: (date: string) => void;
   shiftDate: (days: number) => void;
   goToday: () => void;
@@ -39,7 +41,11 @@ type BoardState = {
   toggleSelection: (key: string) => void;
   setSelection: (keys: string[]) => void;
   clearSelection: () => void;
+  flashHighlight: (ids: string[]) => void;
 };
+
+const HIGHLIGHT_MS = 2400;
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useBoardStore = create<BoardState>((set) => ({
   date: "",
@@ -50,6 +56,7 @@ export const useBoardStore = create<BoardState>((set) => ({
   aiPanelOpen: true,
   editor: null,
   selection: [],
+  highlightIds: [],
   // 日付を変えたら選択は解除（別の日の予約をまとめて操作しないように）
   setDate: (date) => set((s) => (s.date === date ? {} : { date, selection: [] })),
   shiftDate: (days) => set((s) => ({ date: addDays(s.date, days), selection: [] })),
@@ -68,4 +75,9 @@ export const useBoardStore = create<BoardState>((set) => ({
     set((s) => ({ selection: s.selection.includes(key) ? s.selection.filter((k) => k !== key) : [...s.selection, key] })),
   setSelection: (selection) => set({ selection }),
   clearSelection: () => set({ selection: [] }),
+  flashHighlight: (highlightIds) => {
+    clearTimeout(highlightTimer);
+    set({ highlightIds });
+    highlightTimer = setTimeout(() => set({ highlightIds: [] }), HIGHLIGHT_MS);
+  },
 }));

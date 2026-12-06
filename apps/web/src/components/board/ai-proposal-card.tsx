@@ -1,7 +1,7 @@
 "use client";
 
 import type { AiProposal } from "@sekipita/shared";
-import { CalendarDays, Check, Loader2, Sparkles, TriangleAlert, X } from "lucide-react";
+import { CalendarDays, Check, Eye, EyeOff, Loader2, Sparkles, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { describeChanges } from "@/lib/ai/format";
@@ -19,11 +19,21 @@ const KIND = {
   delete: { label: "削除", className: "bg-destructive/10 text-destructive" },
 } as const;
 
+const STATE_TEXT = {
+  pending: "",
+  applied: "適用しました（元に戻すは ⌘Z）",
+  dismissed: "却下しました",
+  undone: "適用を取り消しました",
+} as const;
+
 /** AI の変更案。確認して「適用」するまで保存されない */
 export function ProposalCard({ itemId, proposal, state }: { itemId: string; proposal: AiProposal; state: ProposalState }) {
   const date = useBoardStore((s) => s.date);
   const setDate = useBoardStore((s) => s.setDate);
   const setProposalState = useAiChatStore((s) => s.setProposalState);
+  const previewing = useAiChatStore((s) => s.previewId === itemId);
+  const setPreview = useAiChatStore((s) => s.setPreview);
+  const flashHighlight = useBoardStore((s) => s.flashHighlight);
   const ops = useReservationOps();
   const notifyDone = useNotifyDone();
   const lines = describeChanges(proposal.changes);
@@ -35,10 +45,11 @@ export function ProposalCard({ itemId, proposal, state }: { itemId: string; prop
       { operations: proposal.operations, label: `AI: ${proposal.summary}` },
       {
         onSuccess: (res) => {
-          setProposalState(itemId, "applied");
+          setProposalState(itemId, "applied", res.historyId ?? undefined);
           notifyDone("AIの提案を適用しました", res, proposal.summary);
           // 別の日の予約だけなら、その日を表示して結果が見えるようにする
           if (dates.length === 1 && dates[0] !== date) setDate(dates[0]!);
+          flashHighlight(proposal.changes.flatMap((c) => (c.type === "delete" ? [] : [c.after.id])));
         },
         onError: (e) => {
           if (e instanceof ApiError && e.status === 409) {
@@ -52,11 +63,29 @@ export function ProposalCard({ itemId, proposal, state }: { itemId: string; prop
     );
 
   return (
-    <div className={cn("rounded-lg border border-ai/30 bg-ai-subtle/40 p-2.5", state !== "pending" && "opacity-70")}>
-      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ai-foreground">
+    <div
+      className={cn(
+        "rounded-lg border border-ai/30 bg-ai-subtle/40 p-2.5 transition-shadow",
+        previewing && "border-ai ring-2 ring-ai/20",
+        state !== "pending" && "opacity-70",
+      )}
+    >
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ai-foreground">
         <Sparkles className="size-3.5" />
         変更案（{lines.length}件）
-      </p>
+        {state === "pending" && (
+          <Button
+            size="xs"
+            variant="ghost"
+            className="ml-auto h-6 px-1.5 text-[11px] font-normal"
+            aria-pressed={previewing}
+            onClick={() => setPreview(previewing ? null : itemId)}
+          >
+            {previewing ? <EyeOff /> : <Eye />}
+            {previewing ? "プレビューを隠す" : "盤面でプレビュー"}
+          </Button>
+        )}
+      </div>
       <ul className="space-y-1.5">
         {lines.map((l) => (
           <li key={l.key} className="flex items-start gap-1.5 text-xs">
@@ -87,7 +116,7 @@ export function ProposalCard({ itemId, proposal, state }: { itemId: string; prop
             </Button>
           </>
         ) : (
-          <span className="text-xs text-muted-foreground">{state === "applied" ? "適用しました（元に戻すは ⌘Z）" : "却下しました"}</span>
+          <span className="text-xs text-muted-foreground">{STATE_TEXT[state]}</span>
         )}
         {otherDate && (
           <Button size="xs" variant="ghost" className="ml-auto" onClick={() => setDate(otherDate)}>
