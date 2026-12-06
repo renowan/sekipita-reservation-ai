@@ -29,6 +29,12 @@ export function Board() {
     if (!date) setDate(todayInStore());
   }, [date, setDate]);
 
+  // 狭い画面ではグリッドを広く使うため、AI パネルを畳んだ状態で始める
+  const setAiPanelOpen = useBoardStore((s) => s.setAiPanelOpen);
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 1279px)").matches) setAiPanelOpen(false);
+  }, [setAiPanelOpen]);
+
   return (
     <div className="flex h-dvh min-h-0 flex-col bg-muted/40">
       <BoardHeader isToday={data.isToday} />

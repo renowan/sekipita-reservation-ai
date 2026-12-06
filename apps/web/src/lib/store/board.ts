@@ -32,6 +32,7 @@ type BoardState = {
   setSearch: (q: string) => void;
   setView: (v: BoardView) => void;
   toggleAiPanel: () => void;
+  setAiPanelOpen: (open: boolean) => void;
   openCreate: (defaults?: { tableId?: string; startTime?: string; reservationDate?: string }) => void;
   openEdit: (reservationId: string) => void;
   closeEditor: () => void;
@@ -58,6 +59,7 @@ export const useBoardStore = create<BoardState>((set) => ({
   setSearch: (search) => set({ search }),
   setView: (view) => set({ view }),
   toggleAiPanel: () => set((s) => ({ aiPanelOpen: !s.aiPanelOpen })),
+  setAiPanelOpen: (aiPanelOpen) => set({ aiPanelOpen }),
   openCreate: (defaults = {}) =>
     set((s) => ({ editor: { mode: "create", defaults: { reservationDate: s.date, ...defaults } } })),
   openEdit: (reservationId) => set({ editor: { mode: "edit", reservationId } }),

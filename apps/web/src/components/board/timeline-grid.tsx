@@ -2,7 +2,7 @@
 
 import { detectMarkers, fromMinutes, isBlockingIssue, SLOT_MINUTES, type Reservation, type RestaurantTable, type ValidationIssue } from "@sekipita/shared";
 import { Plus } from "lucide-react";
-import { useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -103,170 +103,199 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
       ? scale.toX(nowMinutes)
       : null;
 
-  return (
-    <div className="relative min-h-0 flex-1 overflow-auto pb-16" style={gridCssVars("compact")}>
-      <div className="relative" style={{ width: `calc(var(--table-column-width) + ${scale.width}px)` }}>
-        <TimeHeader scale={scale} />
+  // 今日を開いたとき・時間帯を切り替えたときは、現在時刻が左寄り1/4に来るようにスクロール
+  const scroller = useRef<HTMLDivElement>(null);
+  const nowXRef = useRef(nowX);
+  useEffect(() => {
+    nowXRef.current = nowX;
+  });
+  const showsNow = nowX !== null;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || isLoading || !showsNow || nowXRef.current === null) return;
+    const visible = el.clientWidth - metrics.tableColumnWidth;
+    el.scrollTo({ left: Math.max(0, nowXRef.current - visible / 4), behavior: "smooth" });
+  }, [scale, isLoading, showsNow, metrics.tableColumnWidth]);
 
-        {isLoading
-          ? Array.from({ length: 8 }, (_, i) => (
-              <div key={i} className="flex h-(--row-height) items-center gap-3 border-b px-3">
-                <Skeleton className="h-8 w-(--table-column-width)" />
-                <Skeleton className="h-8 flex-1" />
-              </div>
-            ))
-          : tables.map((table) => (
-              <div key={table.id} className="flex h-(--row-height) border-b">
-                <div className="sticky left-0 z-(--z-sticky) flex w-(--table-column-width) shrink-0 flex-col justify-center border-r bg-background px-3">
-                  <span className="truncate text-sm font-semibold">{table.name}</span>
-                  <span className="truncate text-[11px] text-muted-foreground">
-                    {table.capacity}名・{AREA_LABEL[table.area]}
-                    {table.combinableWith.length > 0 && `・${table.combinableWith.join("/")}と結合可`}
-                  </span>
+  const emptyMessage = isLoading
+    ? null
+    : allReservations.length === 0
+      ? "この日の予約はまだありません。空きマスをクリックすると追加できます"
+      : reservations.length === 0
+        ? "絞り込み条件に一致する予約はありません"
+        : null;
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {emptyMessage && (
+        <div className="pointer-events-none absolute inset-0 z-(--z-overlay) flex items-center justify-center p-6">
+          <p className="rounded-full border bg-background px-4 py-2 text-sm text-muted-foreground shadow-sm">{emptyMessage}</p>
+        </div>
+      )}
+      <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto pb-16" style={gridCssVars("compact")}>
+        <div className="relative" style={{ width: `calc(var(--table-column-width) + ${scale.width}px)` }}>
+          <TimeHeader scale={scale} />
+
+          {isLoading
+            ? Array.from({ length: 8 }, (_, i) => (
+                <div key={i} className="flex h-(--row-height) items-center gap-3 border-b px-3">
+                  <Skeleton className="h-8 w-(--table-column-width)" />
+                  <Skeleton className="h-8 flex-1" />
                 </div>
-                <div
-                  className="relative cursor-cell"
-                  style={{ width: scale.width }}
-                  onMouseMove={(e) => {
-                    const start = cellAt(e);
-                    setHoverCell((h) =>
-                      start === null ? null : h?.tableId === table.id && h.start === start ? h : { tableId: table.id, start },
-                    );
-                  }}
-                  onMouseLeave={() => setHoverCell(null)}
-                  onClick={(e) => {
-                    if (drag.shouldSuppressClick()) return;
-                    const start = cellAt(e);
-                    if (start !== null) openCreate({ tableId: table.id, startTime: fromMinutes(start) });
-                  }}
-                >
-                  <RowBackground scale={scale} />
-                  {!preview && hoverCell?.tableId === table.id && (
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute inset-y-1 flex items-center justify-center rounded-md border border-dashed border-primary/40 bg-primary/5 text-primary"
-                      style={{ left: scale.toX(hoverCell.start) + 1, width: scale.toX(hoverCell.start + SLOT_MINUTES) - scale.toX(hoverCell.start) - 2 }}
-                    >
-                      <Plus className="size-4" />
-                    </div>
-                  )}
-                  {(byTable.get(table.id) ?? []).map((r) => {
-                    const left = scale.toX(r.startTime);
-                    const width = scale.toX(r.endTime) - left;
-                    const rIssues = issues.get(r.id) ?? [];
-                    const validation = rIssues.some(isBlockingIssue) ? "conflict" : rIssues.length ? "warning" : null;
-                    const dimmed = Boolean(search) && !matchesSearch(r, search);
-                    return (
-                      <Tooltip key={r.id}>
-                        <TooltipTrigger asChild>
-                          <div
-                            className={cn(
-                              "group/block absolute inset-y-1 transition-opacity duration-(--duration-base)",
-                              dimmed && "opacity-25",
-                              movingIds.has(r.id) && "opacity-35",
-                            )}
-                            style={{ left: left + 2, width: Math.max(width - 4, 8) }}
-                            onMouseEnter={() => r.groupId && setHoveredGroup(r.groupId)}
-                            onMouseLeave={() => setHoveredGroup(null)}
-                            onMouseMove={(e) => {
-                              e.stopPropagation();
-                              setHoverCell(null);
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                            onPointerDown={(e) => drag.start(e, r, "move")}
-                          >
-                            <ReservationBlock
-                              guestName={r.guestName}
-                              partySize={r.partySize}
-                              status={r.status}
-                              markers={detectMarkers(r)}
-                              createdByAi={r.createdBy === "ai"}
-                              validation={validation}
-                              selected={selectedKeys.has(selectionKey(r))}
-                              onClick={(e) => {
-                                if (drag.shouldSuppressClick()) return;
-                                // ⌘/Ctrl/Shift+クリックで複数選択、通常クリックは編集
-                                if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSelection(selectionKey(r));
-                                else openEdit(r.id);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === " ") {
-                                  e.preventDefault();
-                                  toggleSelection(selectionKey(r));
-                                } else if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  openEdit(r.id);
-                                } else if (e.altKey && drag.nudge(r, e.key, e.shiftKey)) {
-                                  e.preventDefault();
-                                }
-                              }}
-                              aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
-                              className={cn(
-                                r.status === "cancelled" ? "cursor-pointer" : "cursor-grab touch-none",
-                                hoveredGroup && r.groupId === hoveredGroup && !selectedKeys.has(r.groupId) && "ring-2 ring-primary/60",
-                              )}
-                            />
-                            {r.status !== "cancelled" && (
-                              <div
-                                aria-hidden
-                                title="ドラッグで終了時刻を変更"
-                                className="absolute inset-y-0 -right-1 z-[1] w-2.5 cursor-ew-resize touch-none after:absolute after:inset-y-2 after:right-1 after:w-0.5 after:rounded-full after:bg-foreground/0 group-hover/block:after:bg-foreground/30"
-                                onPointerDown={(e) => drag.start(e, r, "resize")}
-                              />
-                            )}
-                          </div>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className={cn("max-w-64", preview && "hidden")}>
-                          <div className="space-y-0.5 text-xs">
-                            <div className="font-semibold">
-                              {r.guestName}（{r.partySize}名）{STATUS_LABEL[r.status]}
-                            </div>
-                            <div className="tabular">
-                              {r.startTime}–{r.endTime}・{r.tableId}
-                              {r.groupId && "（結合予約）"}
-                            </div>
-                            {r.notes && <div>{r.notes}</div>}
-                            {rIssues.map((i, idx) => (
-                              <div key={idx} className="font-semibold">
-                                ⚠ {ISSUE_TEXT[i.kind]}
-                              </div>
-                            ))}
-                          </div>
-                        </TooltipContent>
-                      </Tooltip>
-                    );
-                  })}
-                  {preview?.touched
-                    .filter((t) => t.tableId === table.id)
-                    .map((t) => {
-                      const left = scale.toX(t.startTime);
-                      const width = scale.toX(t.endTime) - left;
+              ))
+            : tables.map((table) => (
+                <div key={table.id} className="flex h-(--row-height) border-b">
+                  <div className="sticky left-0 z-(--z-sticky) flex w-(--table-column-width) shrink-0 flex-col justify-center border-r bg-background px-3">
+                    <span className="truncate text-sm font-semibold">{table.name}</span>
+                    <span className="truncate text-[11px] text-muted-foreground">
+                      {table.capacity}名・{AREA_LABEL[table.area]}
+                      {table.combinableWith.length > 0 && `・${table.combinableWith.join("/")}と結合可`}
+                    </span>
+                  </div>
+                  <div
+                    className="relative cursor-cell"
+                    style={{ width: scale.width }}
+                    onMouseMove={(e) => {
+                      const start = cellAt(e);
+                      setHoverCell((h) =>
+                        start === null ? null : h?.tableId === table.id && h.start === start ? h : { tableId: table.id, start },
+                      );
+                    }}
+                    onMouseLeave={() => setHoverCell(null)}
+                    onClick={(e) => {
+                      if (drag.shouldSuppressClick()) return;
+                      const start = cellAt(e);
+                      if (start !== null) openCreate({ tableId: table.id, startTime: fromMinutes(start) });
+                    }}
+                  >
+                    <RowBackground scale={scale} />
+                    {!preview && hoverCell?.tableId === table.id && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-y-1 flex items-center justify-center rounded-md border border-dashed border-primary/40 bg-primary/5 text-primary"
+                        style={{ left: scale.toX(hoverCell.start) + 1, width: scale.toX(hoverCell.start + SLOT_MINUTES) - scale.toX(hoverCell.start) - 2 }}
+                      >
+                        <Plus className="size-4" />
+                      </div>
+                    )}
+                    {(byTable.get(table.id) ?? []).map((r) => {
+                      const left = scale.toX(r.startTime);
+                      const width = scale.toX(r.endTime) - left;
+                      const rIssues = issues.get(r.id) ?? [];
+                      const validation = rIssues.some(isBlockingIssue) ? "conflict" : rIssues.length ? "warning" : null;
+                      const dimmed = Boolean(search) && !matchesSearch(r, search);
                       return (
-                        <div key={`ghost-${t.id}`} className="pointer-events-none absolute inset-y-1" style={{ left: left + 2, width: Math.max(width - 4, 8) }}>
-                          <ReservationBlock
-                            aria-hidden
-                            tabIndex={-1}
-                            ghost
-                            guestName={t.guestName}
-                            partySize={t.partySize}
-                            status={t.status}
-                            timeLabel={`${t.startTime}–${t.endTime}`}
-                            validation={previewState}
-                          />
-                        </div>
+                        <Tooltip key={r.id}>
+                          <TooltipTrigger asChild>
+                            <div
+                              className={cn(
+                                "group/block absolute inset-y-1 transition-opacity duration-(--duration-base)",
+                                dimmed && "opacity-25",
+                                movingIds.has(r.id) && "opacity-35",
+                              )}
+                              style={{ left: left + 2, width: Math.max(width - 4, 8) }}
+                              onMouseEnter={() => r.groupId && setHoveredGroup(r.groupId)}
+                              onMouseLeave={() => setHoveredGroup(null)}
+                              onMouseMove={(e) => {
+                                e.stopPropagation();
+                                setHoverCell(null);
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              onPointerDown={(e) => drag.start(e, r, "move")}
+                            >
+                              <ReservationBlock
+                                guestName={r.guestName}
+                                partySize={r.partySize}
+                                status={r.status}
+                                markers={detectMarkers(r)}
+                                createdByAi={r.createdBy === "ai"}
+                                validation={validation}
+                                selected={selectedKeys.has(selectionKey(r))}
+                                onClick={(e) => {
+                                  if (drag.shouldSuppressClick()) return;
+                                  // ⌘/Ctrl/Shift+クリックで複数選択、通常クリックは編集
+                                  if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSelection(selectionKey(r));
+                                  else openEdit(r.id);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === " ") {
+                                    e.preventDefault();
+                                    toggleSelection(selectionKey(r));
+                                  } else if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    openEdit(r.id);
+                                  } else if (e.altKey && drag.nudge(r, e.key, e.shiftKey)) {
+                                    e.preventDefault();
+                                  }
+                                }}
+                                aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
+                                className={cn(
+                                  r.status === "cancelled" ? "cursor-pointer" : "cursor-grab touch-none",
+                                  hoveredGroup && r.groupId === hoveredGroup && !selectedKeys.has(r.groupId) && "ring-2 ring-primary/60",
+                                )}
+                              />
+                              {r.status !== "cancelled" && (
+                                <div
+                                  aria-hidden
+                                  title="ドラッグで終了時刻を変更"
+                                  className="absolute inset-y-0 -right-1 z-[1] w-2.5 cursor-ew-resize touch-none after:absolute after:inset-y-2 after:right-1 after:w-0.5 after:rounded-full after:bg-foreground/0 group-hover/block:after:bg-foreground/30"
+                                  onPointerDown={(e) => drag.start(e, r, "resize")}
+                                />
+                              )}
+                            </div>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className={cn("max-w-64", preview && "hidden")}>
+                            <div className="space-y-0.5 text-xs">
+                              <div className="font-semibold">
+                                {r.guestName}（{r.partySize}名）{STATUS_LABEL[r.status]}
+                              </div>
+                              <div className="tabular">
+                                {r.startTime}–{r.endTime}・{r.tableId}
+                                {r.groupId && "（結合予約）"}
+                              </div>
+                              {r.notes && <div>{r.notes}</div>}
+                              {rIssues.map((i, idx) => (
+                                <div key={idx} className="font-semibold">
+                                  ⚠ {ISSUE_TEXT[i.kind]}
+                                </div>
+                              ))}
+                            </div>
+                          </TooltipContent>
+                        </Tooltip>
                       );
                     })}
+                    {preview?.touched
+                      .filter((t) => t.tableId === table.id)
+                      .map((t) => {
+                        const left = scale.toX(t.startTime);
+                        const width = scale.toX(t.endTime) - left;
+                        return (
+                          <div key={`ghost-${t.id}`} className="pointer-events-none absolute inset-y-1" style={{ left: left + 2, width: Math.max(width - 4, 8) }}>
+                            <ReservationBlock
+                              aria-hidden
+                              tabIndex={-1}
+                              ghost
+                              guestName={t.guestName}
+                              partySize={t.partySize}
+                              status={t.status}
+                              timeLabel={`${t.startTime}–${t.endTime}`}
+                              validation={previewState}
+                            />
+                          </div>
+                        );
+                      })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
 
-        {nowX !== null && !isLoading && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-0 bottom-0 z-[5] w-0.5 bg-now-line"
-            style={{ left: `calc(var(--table-column-width) + ${nowX}px)` }}
-          />
-        )}
+          {nowX !== null && !isLoading && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute top-0 bottom-0 z-[5] w-0.5 bg-now-line"
+              style={{ left: `calc(var(--table-column-width) + ${nowX}px)` }}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

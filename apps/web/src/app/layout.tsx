@@ -23,7 +23,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SekiPita",
+  title: "SekiPita — AI予約ボード",
   description: "AI Copilot 付きレストラン・テーブル予約ボード",
 };
 
