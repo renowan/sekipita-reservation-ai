@@ -1,0 +1,125 @@
+"use client";
+
+import { format, parseISO } from "date-fns";
+import { ja } from "date-fns/locale";
+import { CalendarDays, ChevronLeft, ChevronRight, LogOut, RotateCcw, Search } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useLogout, useResetDemo } from "@/lib/api/queries";
+import { useBoardStore, type StatusFilter } from "@/lib/store/board";
+import type { PeriodFilter } from "@/lib/timeline/scale";
+
+const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: "active", label: "キャンセル以外" },
+  { value: "all", label: "すべて" },
+  { value: "confirmed", label: "確定のみ" },
+  { value: "tentative", label: "仮予約のみ" },
+  { value: "seated", label: "来店済のみ" },
+  { value: "cancelled", label: "キャンセルのみ" },
+];
+
+export function BoardHeader({ isToday }: { isToday: boolean }) {
+  const { date, period, statusFilter, search, setDate, shiftDate, goToday, setPeriod, setStatusFilter, setSearch } =
+    useBoardStore();
+  const reset = useResetDemo();
+  const logout = useLogout();
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const day = date ? parseISO(date) : undefined;
+
+  return (
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background px-5 py-2.5">
+      <h1 className="text-lg font-bold tracking-wide">SekiPita</h1>
+
+      <nav aria-label="日付" className="flex items-center gap-1">
+        <Button variant="outline" size="icon-sm" aria-label="前日" onClick={() => shiftDate(-1)}>
+          <ChevronLeft />
+        </Button>
+        <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm" className="tabular min-w-36 font-semibold">
+              <CalendarDays />
+              {day ? format(day, "M月d日（E）", { locale: ja }) : "—"}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-0" align="start">
+            <Calendar
+              mode="single"
+              locale={ja}
+              selected={day}
+              onSelect={(d) => {
+                if (!d) return;
+                setDate(format(d, "yyyy-MM-dd"));
+                setCalendarOpen(false);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+        <Button variant="outline" size="icon-sm" aria-label="翌日" onClick={() => shiftDate(1)}>
+          <ChevronRight />
+        </Button>
+        <Button variant={isToday ? "secondary" : "outline"} size="sm" onClick={goToday} disabled={isToday}>
+          今日
+        </Button>
+      </nav>
+
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        value={period}
+        onValueChange={(v) => v && setPeriod(v as PeriodFilter)}
+        aria-label="時間帯"
+      >
+        <ToggleGroupItem value="all">すべて</ToggleGroupItem>
+        <ToggleGroupItem value="lunch">ランチ</ToggleGroupItem>
+        <ToggleGroupItem value="dinner">ディナー</ToggleGroupItem>
+      </ToggleGroup>
+
+      <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
+        <SelectTrigger size="sm" className="w-36" aria-label="ステータス">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {STATUS_OPTIONS.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      <div className="relative min-w-40 flex-1 basis-48 sm:max-w-64">
+        <Search className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          aria-label="顧客名・備考・席で検索"
+          placeholder="顧客名・備考・席で検索"
+          className="h-7 pl-8"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
+      <div className="ml-auto flex items-center gap-1">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => reset.mutate(undefined, { onSuccess: goToday })}
+          disabled={reset.isPending}
+        >
+          <RotateCcw className={reset.isPending ? "animate-spin" : undefined} />
+          デモデータリセット
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => logout.mutate()}>
+          <LogOut />
+          ログアウト
+        </Button>
+      </div>
+    </header>
+  );
+}
