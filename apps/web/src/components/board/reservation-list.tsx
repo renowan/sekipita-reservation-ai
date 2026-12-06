@@ -4,6 +4,7 @@ import { detectMarkers, toBookings, toMinutes, type Booking, type DaySummary, ty
 import { Cake, Check, Link2, Pencil, StickyNote, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { describeApiError } from "@/lib/api/errors";
 import { useReservationOps } from "@/lib/api/queries";
@@ -29,12 +30,16 @@ type Props = {
 };
 
 export function ReservationList({ reservations, summary, search, nowMinutes, tableCount }: Props) {
-  const { period, openEdit } = useBoardStore();
+  const { period, openEdit, selection, toggleSelection, setSelection } = useBoardStore();
+  const selected = new Set(selection);
   const update = useReservationOps();
   const notifyDone = useNotifyDone();
   const bookings = toBookings(reservations.filter((r) => matchesSearch(r, search)));
   const nextKeys = new Set(summary.next?.bookings.map((b) => b.key));
   const sections = SECTIONS.filter((s) => period === "all" || s.id === period);
+  const shownKeys = bookings.filter((b) => sections.some((s) => s.id === b.period)).map((b) => b.key);
+  const allChecked = shownKeys.length > 0 && shownKeys.every((k) => selected.has(k));
+  const someChecked = shownKeys.some((k) => selected.has(k));
 
   const markSeated = (b: Booking) => {
     const head = b.reservations[0]!;
@@ -54,12 +59,21 @@ export function ReservationList({ reservations, summary, search, nowMinutes, tab
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto">
+    <div className="min-h-0 flex-1 overflow-auto pb-16">
       <OccupancyBars summary={summary} tableCount={tableCount} />
       <Table className="min-w-[860px]">
         <TableHeader className="sticky top-0 z-(--z-sticky) bg-background">
           <TableRow>
-            <TableHead className="w-32 pl-4">時刻</TableHead>
+            <TableHead className="w-10 pl-4">
+              <Checkbox
+                aria-label="表示中の予約をすべて選択"
+                checked={allChecked ? true : someChecked ? "indeterminate" : false}
+                onCheckedChange={(v) =>
+                  setSelection(v === true ? [...new Set([...selection, ...shownKeys])] : selection.filter((k) => !shownKeys.includes(k)))
+                }
+              />
+            </TableHead>
+            <TableHead className="w-32">時刻</TableHead>
             <TableHead className="w-20">席</TableHead>
             <TableHead>顧客名</TableHead>
             <TableHead className="w-14 text-right">人数</TableHead>
@@ -74,7 +88,7 @@ export function ReservationList({ reservations, summary, search, nowMinutes, tab
           return (
             <TableBody key={section.id}>
               <TableRow className="bg-muted/60 hover:bg-muted/60">
-                <TableCell colSpan={7} className="pl-4 text-xs font-semibold">
+                <TableCell colSpan={8} className="pl-4 text-xs font-semibold">
                   {section.title}
                   <span className="ml-2 font-normal text-muted-foreground">
                     {active.length}件・{active.reduce((n, b) => n + b.partySize, 0)}名
@@ -83,7 +97,7 @@ export function ReservationList({ reservations, summary, search, nowMinutes, tab
               </TableRow>
               {rows.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-6 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={8} className="py-6 text-center text-sm text-muted-foreground">
                     {search ? "検索条件に一致する予約はありません" : "予約はありません"}
                   </TableCell>
                 </TableRow>
@@ -94,8 +108,19 @@ export function ReservationList({ reservations, summary, search, nowMinutes, tab
                 const markers = detectMarkers(b.reservations[0]!);
                 const canSeat = b.status === "confirmed" || b.status === "tentative";
                 return (
-                  <TableRow key={b.key} className={cn(isNext && "bg-status-confirmed/60", done && "text-muted-foreground")}>
-                    <TableCell className="tabular pl-4 whitespace-nowrap">
+                  <TableRow
+                    key={b.key}
+                    data-state={selected.has(b.key) ? "selected" : undefined}
+                    className={cn(isNext && "bg-status-confirmed/60", done && "text-muted-foreground")}
+                  >
+                    <TableCell className="pl-4">
+                      <Checkbox
+                        aria-label={`${b.guestName} 様を選択`}
+                        checked={selected.has(b.key)}
+                        onCheckedChange={() => toggleSelection(b.key)}
+                      />
+                    </TableCell>
+                    <TableCell className="tabular whitespace-nowrap">
                       {b.startTime}–{b.endTime}
                       {isNext && (
                         <span className="ml-1.5 rounded border border-primary/40 px-1 text-[10px] font-bold text-primary">次</span>
