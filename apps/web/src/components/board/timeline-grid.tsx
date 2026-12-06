@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { describeApiError, ISSUE_TEXT } from "@/lib/api/errors";
 import { useReservationOps } from "@/lib/api/queries";
+import { selectionKey } from "@/lib/board/bulk";
 import { useBlockDrag, type DragPreview } from "@/lib/board/use-block-drag";
 import { useNotifyDone } from "@/lib/board/use-undo";
 import { matchesSearch } from "@/lib/board/use-board-data";
@@ -46,6 +47,9 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
   const [hoverCell, setHoverCell] = useState<{ tableId: string; start: number } | null>(null);
   const openCreate = useBoardStore((s) => s.openCreate);
   const openEdit = useBoardStore((s) => s.openEdit);
+  const selection = useBoardStore((s) => s.selection);
+  const toggleSelection = useBoardStore((s) => s.toggleSelection);
+  const selectedKeys = useMemo(() => new Set(selection), [selection]);
 
   const ops = useReservationOps();
   const notifyDone = useNotifyDone();
@@ -100,7 +104,7 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
       : null;
 
   return (
-    <div className="relative min-h-0 flex-1 overflow-auto" style={gridCssVars("compact")}>
+    <div className="relative min-h-0 flex-1 overflow-auto pb-16" style={gridCssVars("compact")}>
       <div className="relative" style={{ width: `calc(var(--table-column-width) + ${scale.width}px)` }}>
         <TimeHeader scale={scale} />
 
@@ -178,9 +182,18 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
                               markers={detectMarkers(r)}
                               createdByAi={r.createdBy === "ai"}
                               validation={validation}
-                              onClick={() => !drag.shouldSuppressClick() && openEdit(r.id)}
+                              selected={selectedKeys.has(selectionKey(r))}
+                              onClick={(e) => {
+                                if (drag.shouldSuppressClick()) return;
+                                // ⌘/Ctrl/Shift+クリックで複数選択、通常クリックは編集
+                                if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSelection(selectionKey(r));
+                                else openEdit(r.id);
+                              }}
                               onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
+                                if (e.key === " ") {
+                                  e.preventDefault();
+                                  toggleSelection(selectionKey(r));
+                                } else if (e.key === "Enter") {
                                   e.preventDefault();
                                   openEdit(r.id);
                                 } else if (e.altKey && drag.nudge(r, e.key, e.shiftKey)) {
@@ -190,7 +203,7 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
                               aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
                               className={cn(
                                 r.status === "cancelled" ? "cursor-pointer" : "cursor-grab touch-none",
-                                hoveredGroup && r.groupId === hoveredGroup && "ring-2 ring-primary/60",
+                                hoveredGroup && r.groupId === hoveredGroup && !selectedKeys.has(r.groupId) && "ring-2 ring-primary/60",
                               )}
                             />
                             {r.status !== "cancelled" && (

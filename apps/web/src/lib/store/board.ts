@@ -22,6 +22,8 @@ type BoardState = {
   view: BoardView;
   aiPanelOpen: boolean;
   editor: EditorState;
+  /** 選択中の予約（selectionKey = 結合予約は groupId、それ以外は id） */
+  selection: string[];
   setDate: (date: string) => void;
   shiftDate: (days: number) => void;
   goToday: () => void;
@@ -33,6 +35,9 @@ type BoardState = {
   openCreate: (defaults?: { tableId?: string; startTime?: string; reservationDate?: string }) => void;
   openEdit: (reservationId: string) => void;
   closeEditor: () => void;
+  toggleSelection: (key: string) => void;
+  setSelection: (keys: string[]) => void;
+  clearSelection: () => void;
 };
 
 export const useBoardStore = create<BoardState>((set) => ({
@@ -43,9 +48,11 @@ export const useBoardStore = create<BoardState>((set) => ({
   view: "timeline",
   aiPanelOpen: true,
   editor: null,
-  setDate: (date) => set({ date }),
-  shiftDate: (days) => set((s) => ({ date: addDays(s.date, days) })),
-  goToday: () => set({ date: todayInStore() }),
+  selection: [],
+  // 日付を変えたら選択は解除（別の日の予約をまとめて操作しないように）
+  setDate: (date) => set((s) => (s.date === date ? {} : { date, selection: [] })),
+  shiftDate: (days) => set((s) => ({ date: addDays(s.date, days), selection: [] })),
+  goToday: () => set((s) => (s.date === todayInStore() ? {} : { date: todayInStore(), selection: [] })),
   setPeriod: (period) => set({ period }),
   setStatusFilter: (statusFilter) => set({ statusFilter }),
   setSearch: (search) => set({ search }),
@@ -55,4 +62,8 @@ export const useBoardStore = create<BoardState>((set) => ({
     set((s) => ({ editor: { mode: "create", defaults: { reservationDate: s.date, ...defaults } } })),
   openEdit: (reservationId) => set({ editor: { mode: "edit", reservationId } }),
   closeEditor: () => set({ editor: null }),
+  toggleSelection: (key) =>
+    set((s) => ({ selection: s.selection.includes(key) ? s.selection.filter((k) => k !== key) : [...s.selection, key] })),
+  setSelection: (selection) => set({ selection }),
+  clearSelection: () => set({ selection: [] }),
 }));

@@ -10,6 +10,7 @@ import { useUndoShortcut } from "@/lib/board/use-undo";
 import { useBoardStore, type BoardView } from "@/lib/store/board";
 import { AiPanel } from "./ai-panel";
 import { BoardHeader } from "./board-header";
+import { BulkActionBar } from "./bulk-action-bar";
 import { ReservationEditor } from "./reservation-editor";
 import { ReservationList } from "./reservation-list";
 import { SummaryBar } from "./summary-bar";
@@ -32,7 +33,7 @@ export function Board() {
     <div className="flex h-dvh min-h-0 flex-col bg-muted/40">
       <BoardHeader isToday={data.isToday} />
       <div className="flex min-h-0 flex-1 gap-3 p-3">
-        <section aria-label="予約ボード" className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card">
+        <section aria-label="予約ボード" className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card">
           <div className="border-b bg-muted/30 p-2.5">
             <SummaryBar summary={data.summary} tableCount={data.tables.length} nowMinutes={data.nowMinutes} />
           </div>
@@ -77,6 +78,7 @@ export function Board() {
               tableCount={data.tables.length}
             />
           )}
+          <BulkActionBar tables={data.tables} reservations={data.reservations} />
         </section>
         <AiPanel />
       </div>
@@ -104,6 +106,7 @@ function Legend() {
         <span aria-hidden className="h-3 w-0.5 bg-now-line" />
         現在時刻
       </li>
+      <li className="hidden xl:block">⌘/Shift+クリックで複数選択</li>
     </ul>
   );
 }
