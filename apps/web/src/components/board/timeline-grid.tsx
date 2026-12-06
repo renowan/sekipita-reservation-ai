@@ -1,7 +1,7 @@
 "use client";
 
 import { detectMarkers, fromMinutes, isBlockingIssue, SLOT_MINUTES, type Reservation, type RestaurantTable, type ValidationIssue } from "@sekipita/shared";
-import { Plus } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,6 +14,7 @@ import { useNotifyDone } from "@/lib/board/use-undo";
 import { matchesSearch } from "@/lib/board/use-board-data";
 import { GRID_DENSITY, gridCssVars } from "@/lib/design/grid";
 import { STATUS_LABEL } from "@/lib/design/status";
+import { useAiChatStore } from "@/lib/store/ai-chat";
 import { useBoardStore } from "@/lib/store/board";
 import { buildTimeScale, type TimeScale } from "@/lib/timeline/scale";
 import { cn } from "@/lib/utils";
@@ -50,6 +51,10 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
   const selection = useBoardStore((s) => s.selection);
   const toggleSelection = useBoardStore((s) => s.toggleSelection);
   const selectedKeys = useMemo(() => new Set(selection), [selection]);
+  const date = useBoardStore((s) => s.date);
+  const highlightIds = useBoardStore((s) => s.highlightIds);
+  const highlighted = useMemo(() => new Set(highlightIds), [highlightIds]);
+  const proposal = useProposalPreview(date);
 
   const ops = useReservationOps();
   const notifyDone = useNotifyDone();
@@ -83,7 +88,7 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
     onCommit: commit,
   });
   const preview = drag.preview;
-  const movingIds = new Set(preview?.touched.map((t) => t.id));
+  const movingIds = new Set([...(preview?.touched.map((t) => t.id) ?? []), ...proposal.replaced]);
   const previewState = preview?.blocking.length ? "conflict" : preview?.warnings.length ? "warning" : null;
 
   // 空きマスの判定は行内の x 座標から（予約ブロック上のイベントは stopPropagation で除外）
@@ -117,6 +122,14 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
     el.scrollTo({ left: Math.max(0, nowXRef.current - visible / 4), behavior: "smooth" });
   }, [scale, isLoading, showsNow, metrics.tableColumnWidth]);
 
+  // 提案プレビュー・適用直後のハイライトが画面外なら、そこまで横スクロール
+  const focusKey = proposal.ghosts[0]?.key ?? highlightIds[0];
+  useEffect(() => {
+    if (!focusKey) return;
+    const el = scroller.current?.querySelector(`[data-focus-key="${CSS.escape(focusKey)}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+  }, [focusKey]);
+
   const emptyMessage = isLoading
     ? null
     : allReservations.length === 0
@@ -127,6 +140,14 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {proposal.ghosts.length > 0 && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-(--z-overlay) flex justify-center">
+          <p className="flex items-center gap-1.5 rounded-full border border-ai/40 bg-background px-3 py-1.5 text-xs text-ai-foreground shadow-md">
+            <Sparkles className="size-3.5 text-ai" />
+            AIの提案をプレビュー中（未保存）— パネルで「適用」すると反映されます
+          </p>
+        </div>
+      )}
       {emptyMessage && (
         <div className="pointer-events-none absolute inset-0 z-(--z-overlay) flex items-center justify-center p-6">
           <p className="rounded-full border bg-background px-4 py-2 text-sm text-muted-foreground shadow-sm">{emptyMessage}</p>
@@ -194,6 +215,7 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
                                 movingIds.has(r.id) && "opacity-35",
                               )}
                               style={{ left: left + 2, width: Math.max(width - 4, 8) }}
+                              data-focus-key={r.id}
                               onMouseEnter={() => r.groupId && setHoveredGroup(r.groupId)}
                               onMouseLeave={() => setHoveredGroup(null)}
                               onMouseMove={(e) => {
@@ -211,6 +233,7 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
                                 createdByAi={r.createdBy === "ai"}
                                 validation={validation}
                                 selected={selectedKeys.has(selectionKey(r))}
+                                aiHighlight={highlighted.has(r.id)}
                                 onClick={(e) => {
                                   if (drag.shouldSuppressClick()) return;
                                   // ⌘/Ctrl/Shift+クリックで複数選択、通常クリックは編集
@@ -264,6 +287,31 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
                         </Tooltip>
                       );
                     })}
+                    {proposal.ghosts
+                      .filter((g) => g.r.tableId === table.id && scale.isVisible(g.r.startTime, g.r.endTime))
+                      .map(({ key, kind, r: g }) => {
+                        const left = scale.toX(g.startTime);
+                        const width = scale.toX(g.endTime) - left;
+                        return (
+                          <div
+                            key={key}
+                            data-focus-key={key}
+                            className="pointer-events-none absolute inset-y-1 z-[2]"
+                            style={{ left: left + 2, width: Math.max(width - 4, 8) }}
+                          >
+                            <ReservationBlock
+                              aria-label={`AIの提案（${kind === "add" ? "追加・変更後" : "削除"}）: ${g.guestName} ${g.partySize}名 ${g.startTime}–${g.endTime}`}
+                              tabIndex={-1}
+                              proposal={kind}
+                              createdByAi={kind === "add"}
+                              guestName={g.guestName}
+                              partySize={g.partySize}
+                              status={g.status}
+                              timeLabel={`${g.startTime}–${g.endTime}`}
+                            />
+                          </div>
+                        );
+                      })}
                     {preview?.touched
                       .filter((t) => t.tableId === table.id)
                       .map((t) => {
@@ -299,6 +347,32 @@ export function TimelineGrid({ tables, reservations, allReservations, issues, se
       </div>
     </div>
   );
+}
+
+type ProposalGhost = { key: string; kind: "add" | "remove"; r: Reservation };
+
+/**
+ * 盤面にプレビュー中の AI 提案（表示中の日付の分だけ）。
+ * 追加・変更後の位置は AI 色の点線、削除は赤の点線で重ね、変更・削除される元の予約は薄くする。
+ */
+function useProposalPreview(date: string) {
+  const changes = useAiChatStore((s) => {
+    const item = s.items.find((i) => i.id === s.previewId);
+    return item?.role === "assistant" && item.proposalState === "pending" ? item.proposal?.changes : undefined;
+  });
+  return useMemo(() => {
+    const ghosts: ProposalGhost[] = [];
+    const replaced: string[] = [];
+    for (const c of changes ?? []) {
+      if (c.type !== "create" && c.before.reservationDate === date) replaced.push(c.before.id);
+      if (c.type === "delete") {
+        if (c.before.reservationDate === date) ghosts.push({ key: `proposal-del-${c.before.id}`, kind: "remove", r: c.before });
+      } else if (c.after.reservationDate === date) {
+        ghosts.push({ key: `proposal-${c.after.id}`, kind: "add", r: c.after });
+      }
+    }
+    return { ghosts, replaced };
+  }, [changes, date]);
 }
 
 function TimeHeader({ scale }: { scale: TimeScale }) {

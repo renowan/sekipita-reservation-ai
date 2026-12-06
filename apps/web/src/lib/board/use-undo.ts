@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ApiError } from "../api/client";
 import { describeApiError } from "../api/errors";
 import { useReservationOps, type OpsResult } from "../api/queries";
+import { useAiChatStore } from "../store/ai-chat";
 import { useBoardStore } from "../store/board";
 import { useHistoryStore } from "../store/history";
 
@@ -27,7 +28,10 @@ export function useUndo() {
       ops.mutate(
         { operations: entry.undo, label: `元に戻す: ${entry.label}`, record: false },
         {
-          onSuccess: () => toast.success("元に戻しました", { description: entry.label }),
+          onSuccess: () => {
+            useAiChatStore.getState().markUndone(entry.id);
+            toast.success("元に戻しました", { description: entry.label });
+          },
           onError: (e) => {
             const conflict = e instanceof ApiError && e.status === 409;
             toast.error("元に戻せませんでした", {
