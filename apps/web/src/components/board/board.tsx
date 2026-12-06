@@ -9,6 +9,7 @@ import { useBoardData } from "@/lib/board/use-board-data";
 import { useBoardStore, type BoardView } from "@/lib/store/board";
 import { AiPanel } from "./ai-panel";
 import { BoardHeader } from "./board-header";
+import { ReservationEditor } from "./reservation-editor";
 import { ReservationList } from "./reservation-list";
 import { SummaryBar } from "./summary-bar";
 import { TimelineGrid } from "./timeline-grid";
@@ -76,6 +77,7 @@ export function Board() {
         </section>
         <AiPanel />
       </div>
+      <ReservationEditor tables={data.tables} reservations={data.reservations} />
     </div>
   );
 }

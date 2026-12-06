@@ -47,3 +47,17 @@ describe("buildTimeScale", () => {
     ]);
   });
 });
+
+describe("slotAt", () => {
+  const s = buildTimeScale("all", m);
+  it("クリック位置を含むスロットの開始時刻（切り捨て）", () => {
+    expect(s.slotAt(s.toX("19:00") + 1)).toBe(19 * 60);
+    expect(s.slotAt(s.toX("19:00") + 43)).toBe(19 * 60);
+    expect(s.slotAt(s.toX("19:30"))).toBe(19 * 60 + 30);
+  });
+  it("休憩帯と範囲外は null", () => {
+    expect(s.slotAt(7 * 44 + 10)).toBeNull();
+    expect(s.slotAt(-1)).toBeNull();
+    expect(s.slotAt(s.width)).toBeNull();
+  });
+});

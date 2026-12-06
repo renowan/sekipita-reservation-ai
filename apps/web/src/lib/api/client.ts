@@ -1,5 +1,6 @@
 import type {
   BulkOperationsRequest,
+  ReservationInput,
   Reservation,
   ReservationPatch,
   RestaurantTable,
@@ -34,6 +35,10 @@ export const api = {
   tables: () => request<{ tables: RestaurantTable[] }>("/tables").then((r) => r.tables),
   reservations: (date: string) =>
     request<{ reservations: Reservation[] }>(`/reservations?date=${date}`).then((r) => r.reservations),
+  createReservation: (id: string, data: ReservationInput) =>
+    request<WriteResult>("/reservations", { method: "POST", body: JSON.stringify({ id, data }) }),
+  deleteReservation: (id: string, expectedVersion: number) =>
+    request<WriteResult>(`/reservations/${id}?expectedVersion=${expectedVersion}`, { method: "DELETE" }),
   updateReservation: (id: string, expectedVersion: number, patch: ReservationPatch) =>
     request<WriteResult>(`/reservations/${id}`, { method: "PATCH", body: JSON.stringify({ expectedVersion, patch }) }),
   bulk: (body: BulkOperationsRequest) =>

@@ -1,9 +1,11 @@
 "use client";
 
-import { detectMarkers, isBlockingIssue, type Reservation, type RestaurantTable, type ValidationIssue } from "@sekipita/shared";
-import { useMemo, useState } from "react";
+import { detectMarkers, fromMinutes, isBlockingIssue, SLOT_MINUTES, type Reservation, type RestaurantTable, type ValidationIssue } from "@sekipita/shared";
+import { Plus } from "lucide-react";
+import { useMemo, useState, type MouseEvent } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ISSUE_TEXT } from "@/lib/api/errors";
 import { matchesSearch } from "@/lib/board/use-board-data";
 import { GRID_DENSITY, gridCssVars } from "@/lib/design/grid";
 import { STATUS_LABEL } from "@/lib/design/status";
@@ -19,12 +21,6 @@ const AREA_LABEL: Record<RestaurantTable["area"], string> = {
   counter: "カウンター",
 };
 
-const ISSUE_TEXT: Record<ValidationIssue["kind"], string> = {
-  overlap: "他の予約と時間が重なっています",
-  outside_hours: "営業時間外です",
-  over_capacity: "席の定員を超えています",
-  unknown_table: "存在しない席です",
-};
 
 type Props = {
   tables: RestaurantTable[];
@@ -40,6 +36,12 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
   const metrics = GRID_DENSITY.compact;
   const scale = useMemo(() => buildTimeScale(period, metrics), [period, metrics]);
   const [hoveredGroup, setHoveredGroup] = useState<string | null>(null);
+  const [hoverCell, setHoverCell] = useState<{ tableId: string; start: number } | null>(null);
+  const openCreate = useBoardStore((s) => s.openCreate);
+  const openEdit = useBoardStore((s) => s.openEdit);
+
+  // 空きマスの判定は行内の x 座標から（予約ブロック上のイベントは stopPropagation で除外）
+  const cellAt = (e: MouseEvent<HTMLDivElement>) => scale.slotAt(e.clientX - e.currentTarget.getBoundingClientRect().left);
 
   const byTable = useMemo(() => {
     const map = new Map<string, Reservation[]>();
@@ -76,8 +78,31 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
                     {table.combinableWith.length > 0 && `・${table.combinableWith.join("/")}と結合可`}
                   </span>
                 </div>
-                <div className="relative" style={{ width: scale.width }}>
+                <div
+                  className="relative cursor-cell"
+                  style={{ width: scale.width }}
+                  onMouseMove={(e) => {
+                    const start = cellAt(e);
+                    setHoverCell((h) =>
+                      start === null ? null : h?.tableId === table.id && h.start === start ? h : { tableId: table.id, start },
+                    );
+                  }}
+                  onMouseLeave={() => setHoverCell(null)}
+                  onClick={(e) => {
+                    const start = cellAt(e);
+                    if (start !== null) openCreate({ tableId: table.id, startTime: fromMinutes(start) });
+                  }}
+                >
                   <RowBackground scale={scale} />
+                  {hoverCell?.tableId === table.id && (
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute inset-y-1 flex items-center justify-center rounded-md border border-dashed border-primary/40 bg-primary/5 text-primary"
+                      style={{ left: scale.toX(hoverCell.start) + 1, width: scale.toX(hoverCell.start + SLOT_MINUTES) - scale.toX(hoverCell.start) - 2 }}
+                    >
+                      <Plus className="size-4" />
+                    </div>
+                  )}
                   {(byTable.get(table.id) ?? []).map((r) => {
                     const left = scale.toX(r.startTime);
                     const width = scale.toX(r.endTime) - left;
@@ -95,6 +120,11 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
                             style={{ left: left + 2, width: Math.max(width - 4, 8) }}
                             onMouseEnter={() => r.groupId && setHoveredGroup(r.groupId)}
                             onMouseLeave={() => setHoveredGroup(null)}
+                            onMouseMove={(e) => {
+                              e.stopPropagation();
+                              setHoverCell(null);
+                            }}
+                            onClick={(e) => e.stopPropagation()}
                           >
                             <ReservationBlock
                               guestName={r.guestName}
@@ -103,7 +133,14 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
                               markers={detectMarkers(r)}
                               createdByAi={r.createdBy === "ai"}
                               validation={validation}
-                              className={cn(hoveredGroup && r.groupId === hoveredGroup && "ring-2 ring-primary/60")}
+                              onClick={() => openEdit(r.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  openEdit(r.id);
+                                }
+                              }}
+                              className={cn("cursor-pointer", hoveredGroup && r.groupId === hoveredGroup && "ring-2 ring-primary/60")}
                             />
                           </div>
                         </TooltipTrigger>

@@ -39,6 +39,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          // テーマ未設定（system）だと説明文が背景に溶けるので明示する
+          description: "!text-muted-foreground",
         },
       }}
       {...props}

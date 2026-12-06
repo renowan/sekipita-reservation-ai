@@ -1,9 +1,11 @@
 "use client";
 
 import { detectMarkers, toBookings, toMinutes, type Booking, type DaySummary, type Reservation } from "@sekipita/shared";
-import { Cake, Check, Link2, StickyNote, TriangleAlert } from "lucide-react";
+import { Cake, Check, Link2, Pencil, StickyNote, TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { describeApiError } from "@/lib/api/errors";
 import { useUpdateReservation } from "@/lib/api/queries";
 import { matchesSearch } from "@/lib/board/use-board-data";
 import { useBoardStore } from "@/lib/store/board";
@@ -26,15 +28,24 @@ type Props = {
 };
 
 export function ReservationList({ reservations, summary, search, nowMinutes, tableCount }: Props) {
-  const { date, period } = useBoardStore();
-  const update = useUpdateReservation(date);
+  const { date, period, openEdit } = useBoardStore();
+  const update = useUpdateReservation();
   const bookings = toBookings(reservations.filter((r) => matchesSearch(r, search)));
   const nextKeys = new Set(summary.next?.bookings.map((b) => b.key));
   const sections = SECTIONS.filter((s) => period === "all" || s.id === period);
 
   const markSeated = (b: Booking) => {
     const head = b.reservations[0]!;
-    update.mutate({ id: head.id, expectedVersion: head.version, patch: { status: "seated" } });
+    update.mutate(
+      { id: head.id, expectedVersion: head.version, patch: { status: "seated" }, date },
+      {
+        onSuccess: () => toast.success(`${b.guestName} 様を来店済にしました`),
+        onError: (e) => {
+          const { title, details } = describeApiError(e);
+          toast.error(title, { description: details.join(" / ") });
+        },
+      },
+    );
   };
 
   return (
@@ -49,7 +60,7 @@ export function ReservationList({ reservations, summary, search, nowMinutes, tab
             <TableHead className="w-14 text-right">人数</TableHead>
             <TableHead className="w-24">ステータス</TableHead>
             <TableHead>備考</TableHead>
-            <TableHead className="w-32 pr-4 text-right">操作</TableHead>
+            <TableHead className="w-40 pr-4 text-right">操作</TableHead>
           </TableRow>
         </TableHeader>
         {sections.map((section) => {
@@ -100,7 +111,7 @@ export function ReservationList({ reservations, summary, search, nowMinutes, tab
                         <span className="truncate">{b.notes || "—"}</span>
                       </span>
                     </TableCell>
-                    <TableCell className="pr-4 text-right">
+                    <TableCell className="space-x-1 pr-4 text-right whitespace-nowrap">
                       {canSeat && (
                         <Button
                           variant="outline"
@@ -109,9 +120,17 @@ export function ReservationList({ reservations, summary, search, nowMinutes, tab
                           disabled={update.isPending}
                           aria-label={`${b.guestName} 様を来店済にする`}
                         >
-                          <Check /> 来店済にする
+                          <Check /> 来店済
                         </Button>
                       )}
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => openEdit(b.reservations[0]!.id)}
+                        aria-label={`${b.guestName} 様の予約を編集`}
+                      >
+                        <Pencil /> 編集
+                      </Button>
                     </TableCell>
                   </TableRow>
                 );

@@ -1,9 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReservationPatch } from "@sekipita/shared";
+import type { ReservationInput, ReservationPatch } from "@sekipita/shared";
 import { toast } from "sonner";
-import { api, ApiError } from "./client";
+import { api } from "./client";
 
 export const queryKeys = {
   auth: ["auth"] as const,
@@ -29,20 +29,37 @@ export function useReservations(date: string) {
   });
 }
 
-/** 単一予約の部分更新（楽観的更新はステップ②-4で追加） */
-export function useUpdateReservation(date: string) {
+/** 予約の書き込み後に、その日の一覧を取り直す（楽観的更新はステップ②-4で追加） */
+function useInvalidateDay() {
   const qc = useQueryClient();
+  return (date: string) => qc.invalidateQueries({ queryKey: queryKeys.reservations(date) });
+}
+
+export function useCreateReservation() {
+  const invalidate = useInvalidateDay();
   return useMutation({
-    mutationFn: (v: { id: string; expectedVersion: number; patch: ReservationPatch }) =>
+    mutationFn: (v: { id: string; data: ReservationInput }) => api.createReservation(v.id, v.data),
+    onSettled: (_d, _e, v) => invalidate(v.data.reservationDate),
+  });
+}
+
+export function useUpdateReservation() {
+  const invalidate = useInvalidateDay();
+  return useMutation({
+    mutationFn: (v: { id: string; expectedVersion: number; patch: ReservationPatch; date: string }) =>
       api.updateReservation(v.id, v.expectedVersion, v.patch),
-    onError: (e) => {
-      if (e instanceof ApiError && e.status === 409) {
-        toast.error("他の操作で更新されています", { description: "最新の状態を読み込み直しました。" });
-      } else {
-        toast.error("保存できませんでした");
-      }
+    onSettled: (_d, _e, v) => {
+      void invalidate(v.date);
+      if (v.patch.reservationDate && v.patch.reservationDate !== v.date) void invalidate(v.patch.reservationDate);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.reservations(date) }),
+  });
+}
+
+export function useDeleteReservation() {
+  const invalidate = useInvalidateDay();
+  return useMutation({
+    mutationFn: (v: { id: string; expectedVersion: number; date: string }) => api.deleteReservation(v.id, v.expectedVersion),
+    onSettled: (_d, _e, v) => invalidate(v.date),
   });
 }
 
