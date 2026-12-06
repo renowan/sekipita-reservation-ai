@@ -1,0 +1,18 @@
+{
+  "name": "sekipita-reservation-ai",
+  "private": true,
+  "packageManager": "pnpm@10.28.2",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @sekipita/api --filter @sekipita/web dev",
+    "dev:api": "pnpm --filter @sekipita/api dev",
+    "dev:web": "pnpm --filter @sekipita/web dev",
+    "typecheck": "pnpm -r typecheck",
+    "db:generate": "pnpm --filter @sekipita/api db:generate",
+    "db:migrate": "pnpm --filter @sekipita/api db:migrate",
+    "db:seed": "pnpm --filter @sekipita/api db:seed",
+    "env:sync": "bash scripts/sync-env.sh"
+  }
+}

@@ -1,0 +1,32 @@
+import { Hono } from "hono";
+import { logger } from "hono/logger";
+import { secureHeaders } from "hono/secure-headers";
+import type { AppEnv } from "./env";
+import { requireSession } from "./lib/auth";
+import { authRoutes } from "./routes/auth";
+import { demoRoutes } from "./routes/demo";
+import { reservationRoutes } from "./routes/reservations";
+
+/**
+ * ブラウザからは Next.js の rewrite 経由（同一オリジン）でアクセスされる前提。
+ * そのため CORS は設定せず、Cookie は SameSite=Lax のファーストパーティとして扱える。
+ */
+const app = new Hono<AppEnv>().basePath("/api");
+
+app.use(logger());
+app.use(secureHeaders());
+
+app.get("/health", (c) => c.json({ ok: true }));
+app.route("/auth", authRoutes);
+
+// ここから下は要ログイン
+app.use("*", requireSession);
+app.route("/", reservationRoutes);
+app.route("/demo", demoRoutes);
+
+app.onError((err, c) => {
+  console.error(err);
+  return c.json({ error: "internal_error" }, 500);
+});
+
+export default app;

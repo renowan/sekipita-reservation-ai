@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sekipita-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // シークレット（DATABASE_URL / ANTHROPIC_API_KEY / DEMO_PASSCODE / SESSION_SECRET）は
+  // ローカルでは .dev.vars、本番では `wrangler secret put` で設定する。ここには書かない。
+  "vars": {
+    "ANTHROPIC_MODEL": "claude-sonnet-5-5"
+  }
+}

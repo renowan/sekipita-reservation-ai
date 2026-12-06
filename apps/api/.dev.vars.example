@@ -1,0 +1,5 @@
+# .dev.vars にコピーして値を入れる（.dev.vars はコミット禁止）
+DATABASE_URL=postgresql://user:password@ep-xxxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
+ANTHROPIC_API_KEY=sk-ant-...
+DEMO_PASSCODE=change-me
+SESSION_SECRET=generate-with-openssl-rand-hex-32
