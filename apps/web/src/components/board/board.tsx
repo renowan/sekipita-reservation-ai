@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useBoardData } from "@/lib/board/use-board-data";
+import { useUndoShortcut } from "@/lib/board/use-undo";
 import { useBoardStore, type BoardView } from "@/lib/store/board";
 import { AiPanel } from "./ai-panel";
 import { BoardHeader } from "./board-header";
@@ -20,6 +21,7 @@ export function Board() {
   const view = useBoardStore((s) => s.view);
   const setView = useBoardStore((s) => s.setView);
   const data = useBoardData();
+  useUndoShortcut();
 
   // 「今日」はクライアントで決める（プリレンダー時刻を使わない）
   useEffect(() => {
@@ -60,6 +62,7 @@ export function Board() {
             <TimelineGrid
               tables={data.tables}
               reservations={data.visible}
+              allReservations={data.reservations}
               issues={data.issues}
               search={data.search}
               nowMinutes={data.nowMinutes}

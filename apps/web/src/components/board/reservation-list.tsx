@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { describeApiError } from "@/lib/api/errors";
-import { useUpdateReservation } from "@/lib/api/queries";
+import { useReservationOps } from "@/lib/api/queries";
+import { useNotifyDone } from "@/lib/board/use-undo";
 import { matchesSearch } from "@/lib/board/use-board-data";
 import { useBoardStore } from "@/lib/store/board";
 import { cn } from "@/lib/utils";
@@ -28,8 +29,9 @@ type Props = {
 };
 
 export function ReservationList({ reservations, summary, search, nowMinutes, tableCount }: Props) {
-  const { date, period, openEdit } = useBoardStore();
-  const update = useUpdateReservation();
+  const { period, openEdit } = useBoardStore();
+  const update = useReservationOps();
+  const notifyDone = useNotifyDone();
   const bookings = toBookings(reservations.filter((r) => matchesSearch(r, search)));
   const nextKeys = new Set(summary.next?.bookings.map((b) => b.key));
   const sections = SECTIONS.filter((s) => period === "all" || s.id === period);
@@ -37,9 +39,12 @@ export function ReservationList({ reservations, summary, search, nowMinutes, tab
   const markSeated = (b: Booking) => {
     const head = b.reservations[0]!;
     update.mutate(
-      { id: head.id, expectedVersion: head.version, patch: { status: "seated" }, date },
       {
-        onSuccess: () => toast.success(`${b.guestName} 様を来店済にしました`),
+        operations: [{ type: "update", id: head.id, expectedVersion: head.version, patch: { status: "seated" } }],
+        label: `${b.guestName} 様を来店済に変更`,
+      },
+      {
+        onSuccess: (res) => notifyDone(`${b.guestName} 様を来店済にしました`, res),
         onError: (e) => {
           const { title, details } = describeApiError(e);
           toast.error(title, { description: details.join(" / ") });

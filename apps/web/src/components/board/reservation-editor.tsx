@@ -14,7 +14,6 @@ import {
 } from "@sekipita/shared";
 import { AlertTriangle, Ban, Link2, Loader2, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,7 +31,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { describeApiError, ISSUE_TEXT } from "@/lib/api/errors";
-import { useCreateReservation, useDeleteReservation, useReservations, useUpdateReservation } from "@/lib/api/queries";
+import { useReservationOps, useReservations } from "@/lib/api/queries";
+import { useNotifyDone } from "@/lib/board/use-undo";
 import { STATUS_LABEL } from "@/lib/design/status";
 import { useBoardStore } from "@/lib/store/board";
 import { defaultEndTime, endTimeOptions, startTimeOptions } from "@/lib/timeline/slots";
@@ -56,7 +56,14 @@ export function ReservationEditor({ tables, reservations }: { tables: Restaurant
   const editor = useBoardStore((s) => s.editor);
   const closeEditor = useBoardStore((s) => s.closeEditor);
 
-  const target = editor?.mode === "edit" ? reservations.find((r) => r.id === editor.reservationId) : undefined;
+  // 楽観的更新で一覧から消えても（削除中・別日に移動中）フォームは保存中の内容を表示し続ける
+  const [kept, setKept] = useState<{ target: Reservation; group: Reservation[] } | null>(null);
+  const found = editor?.mode === "edit" ? reservations.find((r) => r.id === editor.reservationId) : undefined;
+  if (found && found !== kept?.target) {
+    setKept({ target: found, group: found.groupId ? reservations.filter((r) => r.groupId === found.groupId) : [found] });
+  }
+  const snapshot = editor?.mode === "edit" && kept?.target.id === editor.reservationId ? kept : null;
+  const target = snapshot?.target;
   // フォームの初期化は開いた対象ごとに1回（key で作り直す）
   const formKey = editor ? (editor.mode === "edit" ? `edit:${editor.reservationId}` : `create:${JSON.stringify(editor.defaults)}`) : "closed";
 
@@ -80,7 +87,7 @@ export function ReservationEditor({ tables, reservations }: { tables: Restaurant
             key={formKey}
             tables={tables}
             target={target}
-            group={target?.groupId ? reservations.filter((r) => r.groupId === target.groupId) : target ? [target] : []}
+            group={snapshot?.group ?? []}
             initial={
               target
                 ? {
@@ -135,12 +142,14 @@ function EditorForm({
   const [newId] = useState(() => crypto.randomUUID());
   const [serverError, setServerError] = useState<{ title: string; details: string[] } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // 入力エラーは触った項目だけに出す（開いた直後の空欄を責めない）
+  const [touched, setTouched] = useState<ReadonlySet<keyof FormState>>(new Set());
   const setDate = useBoardStore((s) => s.setDate);
 
-  const create = useCreateReservation();
-  const update = useUpdateReservation();
-  const remove = useDeleteReservation();
-  const saving = create.isPending || update.isPending || remove.isPending;
+  const ops = useReservationOps();
+  const notifyDone = useNotifyDone();
+  const [pending, setPending] = useState<"save" | "delete" | null>(null);
+  const saving = pending !== null;
 
   // 入力中の日付の予約（別の日に移す場合もその日の空きで検証する）
   const dayQuery = useReservations(form.reservationDate);
@@ -154,6 +163,7 @@ function EditorForm({
       }
       return next;
     });
+    setTouched((t) => (t.has(key) ? t : new Set(t).add(key)));
     setServerError(null);
   };
 
@@ -192,38 +202,49 @@ function EditorForm({
     return { fieldErrors: {}, blocking, warnings, alternatives: alternatives.slice(0, 4) };
   }, [form, target, group, isGroup, dayQuery.data, tables, newId]);
 
+  const errorOf = (key: keyof FormState) => (touched.has(key) ? check.fieldErrors[key] : undefined);
   const hasFieldErrors = Object.keys(check.fieldErrors).length > 0;
   const unchanged = isEdit && Object.keys(patch).length === 0;
   const canSave = !hasFieldErrors && check.blocking.length === 0 && !unchanged && !saving && !dayQuery.isPending;
 
   const save = async () => {
+    setPending("save");
     try {
       if (target) {
-        const res = await update.mutateAsync({ id: target.id, expectedVersion: target.version, patch, date: target.reservationDate });
-        toast.success("予約を更新しました", { description: `${form.guestName} 様` });
-        warn(res.warnings);
-      } else {
-        const res = await create.mutateAsync({
-          id: newId,
-          data: { ...form, partySize: Number(form.partySize), groupId: null },
+        const res = await ops.mutateAsync({
+          operations: [{ type: "update", id: target.id, expectedVersion: target.version, patch }],
+          label: `${target.guestName} 様の予約を編集`,
         });
-        toast.success("予約を作成しました", { description: `${form.guestName} 様 ${form.startTime}–${form.endTime}` });
-        warn(res.warnings);
+        notifyDone("予約を更新しました", res, `${form.guestName} 様`);
+      } else {
+        const res = await ops.mutateAsync({
+          operations: [{ type: "create", id: newId, data: { ...form, partySize: Number(form.partySize), groupId: null } }],
+          label: `${form.guestName} 様の予約を作成`,
+        });
+        notifyDone("予約を作成しました", res, `${form.guestName} 様 ${form.startTime}–${form.endTime}`);
       }
       if (form.reservationDate !== initial.reservationDate) setDate(form.reservationDate);
       onDone();
     } catch (e) {
       setServerError(describeApiError(e));
+    } finally {
+      setPending(null);
     }
   };
 
   const doDelete = async () => {
     if (!target) return;
+    setPending("delete");
     try {
-      await remove.mutateAsync({ id: target.id, expectedVersion: target.version, date: target.reservationDate });
-      toast.success("予約を削除しました", { description: `${target.guestName} 様${isGroup ? `（${group.length}卓分）` : ""}` });
+      const res = await ops.mutateAsync({
+        operations: [{ type: "delete", id: target.id, expectedVersion: target.version }],
+        label: `${target.guestName} 様の予約を削除`,
+      });
+      notifyDone("予約を削除しました", res, `${target.guestName} 様${isGroup ? `（${group.length}卓分）` : ""}`);
+      setPending(null);
       onDone();
     } catch (e) {
+      setPending(null);
       setConfirmDelete(false);
       setServerError(describeApiError(e));
     }
@@ -249,15 +270,15 @@ function EditorForm({
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="grid grid-cols-[1fr_6rem] gap-3">
-          <Field label="顧客名" htmlFor="guestName" error={check.fieldErrors.guestName}>
+          <Field label="顧客名" htmlFor="guestName" error={errorOf("guestName")}>
             <Input id="guestName" autoFocus={!isEdit} value={form.guestName} onChange={(e) => set("guestName", e.target.value)} placeholder="山田 太郎" />
           </Field>
-          <Field label="人数" htmlFor="partySize" error={check.fieldErrors.partySize}>
+          <Field label="人数" htmlFor="partySize" error={errorOf("partySize")}>
             <Input id="partySize" type="number" min={1} max={30} inputMode="numeric" value={form.partySize} onChange={(e) => set("partySize", e.target.value)} />
           </Field>
         </div>
 
-        <Field label="日付" htmlFor="reservationDate" error={check.fieldErrors.reservationDate}>
+        <Field label="日付" htmlFor="reservationDate" error={errorOf("reservationDate")}>
           <Input id="reservationDate" type="date" value={form.reservationDate} onChange={(e) => set("reservationDate", e.target.value)} />
         </Field>
 
@@ -276,7 +297,7 @@ function EditorForm({
               </SelectContent>
             </Select>
           </Field>
-          <Field label="終了" htmlFor="endTime" error={check.fieldErrors.endTime}>
+          <Field label="終了" htmlFor="endTime" error={errorOf("endTime")}>
             <Select value={form.endTime} onValueChange={(v) => set("endTime", v)}>
               <SelectTrigger id="endTime" className="tabular w-full">
                 <SelectValue />
@@ -332,7 +353,7 @@ function EditorForm({
           </ToggleGroup>
         </Field>
 
-        <Field label="備考" htmlFor="notes" error={check.fieldErrors.notes}>
+        <Field label="備考" htmlFor="notes" error={errorOf("notes")}>
           <Textarea id="notes" rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder="アレルギー・記念日・席の希望など" />
         </Field>
 
@@ -386,7 +407,7 @@ function EditorForm({
           閉じる
         </Button>
         <Button type="submit" disabled={!canSave}>
-          {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
+          {pending === "save" && <Loader2 className="animate-spin" />}
           {isEdit ? "保存" : "作成"}
         </Button>
       </SheetFooter>
@@ -414,8 +435,8 @@ function EditorForm({
             >
               キャンセル扱いにする
             </Button>
-            <Button variant="destructive" onClick={doDelete} disabled={remove.isPending}>
-              {remove.isPending && <Loader2 className="animate-spin" />}
+            <Button variant="destructive" onClick={doDelete} disabled={saving}>
+              {pending === "delete" && <Loader2 className="animate-spin" />}
               削除する
             </Button>
           </DialogFooter>
@@ -445,10 +466,4 @@ function patchOf(data: Pick<Reservation, (typeof FIELD_KEYS)[number]>, target: R
 
 function dedupe(rs: Reservation[]) {
   return [...new Map(rs.map((r) => [r.id, r])).values()];
-}
-
-function warn(warnings: ValidationIssue[]) {
-  if (warnings.some((w) => w.kind === "over_capacity")) {
-    toast.warning("席の定員を超えています", { description: "必要に応じて席の変更や結合を検討してください" });
-  }
 }

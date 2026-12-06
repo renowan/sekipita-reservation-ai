@@ -3,9 +3,13 @@
 import { detectMarkers, fromMinutes, isBlockingIssue, SLOT_MINUTES, type Reservation, type RestaurantTable, type ValidationIssue } from "@sekipita/shared";
 import { Plus } from "lucide-react";
 import { useMemo, useState, type MouseEvent } from "react";
+import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ISSUE_TEXT } from "@/lib/api/errors";
+import { describeApiError, ISSUE_TEXT } from "@/lib/api/errors";
+import { useReservationOps } from "@/lib/api/queries";
+import { useBlockDrag, type DragPreview } from "@/lib/board/use-block-drag";
+import { useNotifyDone } from "@/lib/board/use-undo";
 import { matchesSearch } from "@/lib/board/use-board-data";
 import { GRID_DENSITY, gridCssVars } from "@/lib/design/grid";
 import { STATUS_LABEL } from "@/lib/design/status";
@@ -24,14 +28,17 @@ const AREA_LABEL: Record<RestaurantTable["area"], string> = {
 
 type Props = {
   tables: RestaurantTable[];
+  /** 表示する予約（ステータスで絞り込み済み） */
   reservations: Reservation[];
+  /** ドラッグ時の検証に使うその日の全予約 */
+  allReservations: Reservation[];
   issues: Map<string, ValidationIssue[]>;
   search: string;
   nowMinutes: number | null;
   isLoading: boolean;
 };
 
-export function TimelineGrid({ tables, reservations, issues, search, nowMinutes, isLoading }: Props) {
+export function TimelineGrid({ tables, reservations, allReservations, issues, search, nowMinutes, isLoading }: Props) {
   const period = useBoardStore((s) => s.period);
   const metrics = GRID_DENSITY.compact;
   const scale = useMemo(() => buildTimeScale(period, metrics), [period, metrics]);
@@ -39,6 +46,41 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
   const [hoverCell, setHoverCell] = useState<{ tableId: string; start: number } | null>(null);
   const openCreate = useBoardStore((s) => s.openCreate);
   const openEdit = useBoardStore((s) => s.openEdit);
+
+  const ops = useReservationOps();
+  const notifyDone = useNotifyDone();
+
+  const commit = (r: Reservation, p: DragPreview) => {
+    const verb = p.mode === "resize" ? "時間を変更" : "移動";
+    if (p.blocking.length) {
+      toast.error(`${verb}できません`, { description: [...new Set(p.blocking.map((i) => ISSUE_TEXT[i.kind]))].join(" / ") });
+      return;
+    }
+    const { startTime = r.startTime, endTime = r.endTime, tableId = r.tableId } = p.patch;
+    const where = `${startTime}–${endTime}${tableId !== r.tableId ? `・${tableId}` : ""}`;
+    ops.mutate(
+      { operations: [{ type: "update", id: r.id, expectedVersion: r.version, patch: p.patch }], label: `${r.guestName} 様を ${where} に${verb}` },
+      {
+        onSuccess: (res) => notifyDone(`${verb}しました`, res, `${r.guestName} 様 → ${where}`),
+        onError: (e) => {
+          const { title, details } = describeApiError(e);
+          toast.error(title, { description: details.join(" / ") });
+        },
+      },
+    );
+  };
+
+  const drag = useBlockDrag({
+    scale,
+    rowHeight: metrics.rowHeight,
+    slotWidth: metrics.slotWidth,
+    tables,
+    reservations: allReservations,
+    onCommit: commit,
+  });
+  const preview = drag.preview;
+  const movingIds = new Set(preview?.touched.map((t) => t.id));
+  const previewState = preview?.blocking.length ? "conflict" : preview?.warnings.length ? "warning" : null;
 
   // 空きマスの判定は行内の x 座標から（予約ブロック上のイベントは stopPropagation で除外）
   const cellAt = (e: MouseEvent<HTMLDivElement>) => scale.slotAt(e.clientX - e.currentTarget.getBoundingClientRect().left);
@@ -89,12 +131,13 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
                   }}
                   onMouseLeave={() => setHoverCell(null)}
                   onClick={(e) => {
+                    if (drag.shouldSuppressClick()) return;
                     const start = cellAt(e);
                     if (start !== null) openCreate({ tableId: table.id, startTime: fromMinutes(start) });
                   }}
                 >
                   <RowBackground scale={scale} />
-                  {hoverCell?.tableId === table.id && (
+                  {!preview && hoverCell?.tableId === table.id && (
                     <div
                       aria-hidden
                       className="pointer-events-none absolute inset-y-1 flex items-center justify-center rounded-md border border-dashed border-primary/40 bg-primary/5 text-primary"
@@ -114,8 +157,9 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
                         <TooltipTrigger asChild>
                           <div
                             className={cn(
-                              "absolute inset-y-1 transition-opacity duration-(--duration-base)",
+                              "group/block absolute inset-y-1 transition-opacity duration-(--duration-base)",
                               dimmed && "opacity-25",
+                              movingIds.has(r.id) && "opacity-35",
                             )}
                             style={{ left: left + 2, width: Math.max(width - 4, 8) }}
                             onMouseEnter={() => r.groupId && setHoveredGroup(r.groupId)}
@@ -125,6 +169,7 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
                               setHoverCell(null);
                             }}
                             onClick={(e) => e.stopPropagation()}
+                            onPointerDown={(e) => drag.start(e, r, "move")}
                           >
                             <ReservationBlock
                               guestName={r.guestName}
@@ -133,18 +178,32 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
                               markers={detectMarkers(r)}
                               createdByAi={r.createdBy === "ai"}
                               validation={validation}
-                              onClick={() => openEdit(r.id)}
+                              onClick={() => !drag.shouldSuppressClick() && openEdit(r.id)}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") {
                                   e.preventDefault();
                                   openEdit(r.id);
+                                } else if (e.altKey && drag.nudge(r, e.key, e.shiftKey)) {
+                                  e.preventDefault();
                                 }
                               }}
-                              className={cn("cursor-pointer", hoveredGroup && r.groupId === hoveredGroup && "ring-2 ring-primary/60")}
+                              aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
+                              className={cn(
+                                r.status === "cancelled" ? "cursor-pointer" : "cursor-grab touch-none",
+                                hoveredGroup && r.groupId === hoveredGroup && "ring-2 ring-primary/60",
+                              )}
                             />
+                            {r.status !== "cancelled" && (
+                              <div
+                                aria-hidden
+                                title="ドラッグで終了時刻を変更"
+                                className="absolute inset-y-0 -right-1 z-[1] w-2.5 cursor-ew-resize touch-none after:absolute after:inset-y-2 after:right-1 after:w-0.5 after:rounded-full after:bg-foreground/0 group-hover/block:after:bg-foreground/30"
+                                onPointerDown={(e) => drag.start(e, r, "resize")}
+                              />
+                            )}
                           </div>
                         </TooltipTrigger>
-                        <TooltipContent side="top" className="max-w-64">
+                        <TooltipContent side="top" className={cn("max-w-64", preview && "hidden")}>
                           <div className="space-y-0.5 text-xs">
                             <div className="font-semibold">
                               {r.guestName}（{r.partySize}名）{STATUS_LABEL[r.status]}
@@ -164,6 +223,26 @@ export function TimelineGrid({ tables, reservations, issues, search, nowMinutes,
                       </Tooltip>
                     );
                   })}
+                  {preview?.touched
+                    .filter((t) => t.tableId === table.id)
+                    .map((t) => {
+                      const left = scale.toX(t.startTime);
+                      const width = scale.toX(t.endTime) - left;
+                      return (
+                        <div key={`ghost-${t.id}`} className="pointer-events-none absolute inset-y-1" style={{ left: left + 2, width: Math.max(width - 4, 8) }}>
+                          <ReservationBlock
+                            aria-hidden
+                            tabIndex={-1}
+                            ghost
+                            guestName={t.guestName}
+                            partySize={t.partySize}
+                            status={t.status}
+                            timeLabel={`${t.startTime}–${t.endTime}`}
+                            validation={previewState}
+                          />
+                        </div>
+                      );
+                    })}
                 </div>
               </div>
             ))}

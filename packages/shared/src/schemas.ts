@@ -44,10 +44,14 @@ export const reservationFieldsSchema = z.object({
   reservationDate: dateSchema,
   startTime: timeSchema,
   endTime: timeSchema,
-  guestName: z.string().trim().min(1).max(100),
-  partySize: z.number().int().min(1).max(30),
+  guestName: z.string().trim().min(1, "顧客名を入力してください").max(100, "顧客名は100文字以内で入力してください"),
+  partySize: z
+    .number({ error: "人数を入力してください" })
+    .int("人数は整数で入力してください")
+    .min(1, "人数は1名以上で入力してください")
+    .max(30, "人数は30名以内で入力してください"),
   status: z.enum(RESERVATION_STATUSES),
-  notes: z.string().max(500),
+  notes: z.string().max(500, "備考は500文字以内で入力してください"),
 });
 export type ReservationFields = z.infer<typeof reservationFieldsSchema>;
 

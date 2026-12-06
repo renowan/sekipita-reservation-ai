@@ -2,7 +2,7 @@
 
 import { format, parseISO } from "date-fns";
 import { ja } from "date-fns/locale";
-import { CalendarDays, ChevronLeft, ChevronRight, LogOut, Plus, RotateCcw, Search } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, LogOut, Plus, RotateCcw, Search, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLogout, useResetDemo } from "@/lib/api/queries";
+import { useUndo } from "@/lib/board/use-undo";
 import { useBoardStore, type StatusFilter } from "@/lib/store/board";
 import type { PeriodFilter } from "@/lib/timeline/scale";
 
@@ -27,6 +29,7 @@ export function BoardHeader({ isToday }: { isToday: boolean }) {
   const { date, period, statusFilter, search, setDate, shiftDate, goToday, setPeriod, setStatusFilter, setSearch, openCreate } =
     useBoardStore();
   const reset = useResetDemo();
+  const { undo, latest, isPending: undoing } = useUndo();
   const logout = useLogout();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const day = date ? parseISO(date) : undefined;
@@ -93,7 +96,7 @@ export function BoardHeader({ isToday }: { isToday: boolean }) {
         </SelectContent>
       </Select>
 
-      <div className="relative min-w-40 flex-1 basis-48 sm:max-w-64">
+      <div className="relative min-w-40 flex-1 basis-40 sm:max-w-56">
         <Search className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           type="search"
@@ -106,6 +109,20 @@ export function BoardHeader({ isToday }: { isToday: boolean }) {
       </div>
 
       <div className="ml-auto flex items-center gap-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {/* disabled なボタンにはツールチップが出ないので span で包む */}
+            <span tabIndex={latest ? -1 : 0}>
+              <Button variant="outline" size="sm" onClick={() => undo()} disabled={!latest || undoing} aria-keyshortcuts="Meta+Z Control+Z">
+                <Undo2 />
+                元に戻す
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {latest ? `${latest.label}（⌘Z / Ctrl+Z）` : "元に戻せる操作はありません"}
+          </TooltipContent>
+        </Tooltip>
         <Button size="sm" onClick={() => openCreate()} disabled={!date}>
           <Plus />
           予約を追加
@@ -117,12 +134,16 @@ export function BoardHeader({ isToday }: { isToday: boolean }) {
           disabled={reset.isPending}
         >
           <RotateCcw className={reset.isPending ? "animate-spin" : undefined} />
-          デモデータリセット
+          デモをリセット
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => logout.mutate()}>
-          <LogOut />
-          ログアウト
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="ログアウト" onClick={() => logout.mutate()}>
+              <LogOut />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">ログアウト</TooltipContent>
+        </Tooltip>
       </div>
     </header>
   );
