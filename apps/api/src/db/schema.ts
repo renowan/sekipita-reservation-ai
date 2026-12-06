@@ -50,3 +50,17 @@ export const reservations = pgTable(
     check("reservations_version_positive", sql`${t.version} > 0`),
   ],
 );
+
+/**
+ * AI アシスタントの日別利用量。
+ * Anthropic 側の上限とは別に、アプリ側でも1日のリクエスト数・トークン数に上限を設けるために使う。
+ */
+export const aiUsage = pgTable("ai_usage", {
+  /** 店舗時刻での日付 */
+  day: date("day", { mode: "string" }).primaryKey(),
+  requests: integer("requests").notNull().default(0),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+});

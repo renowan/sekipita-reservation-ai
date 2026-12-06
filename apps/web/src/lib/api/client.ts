@@ -1,4 +1,6 @@
 import type {
+  AiChatRequest,
+  AiChatResponse,
   BulkOperationsRequest,
   Reservation,
   RestaurantTable,
@@ -35,5 +37,6 @@ export const api = {
     request<{ reservations: Reservation[] }>(`/reservations?date=${date}`).then((r) => r.reservations),
   bulk: (body: BulkOperationsRequest) =>
     request<WriteResult>("/reservations/bulk", { method: "POST", body: JSON.stringify(body) }),
+  aiChat: (body: AiChatRequest) => request<AiChatResponse>("/ai/chat", { method: "POST", body: JSON.stringify(body) }),
   resetDemo: () => request<{ ok: true; baseDate: string }>("/demo/reset", { method: "POST" }),
 };

@@ -8,6 +8,14 @@
   // シークレット（DATABASE_URL / ANTHROPIC_API_KEY / DEMO_PASSCODE / SESSION_SECRET）は
   // ローカルでは .dev.vars、本番では `wrangler secret put` で設定する。ここには書かない。
   "vars": {
-    "ANTHROPIC_MODEL": "claude-sonnet-5-5"
-  }
+    "ANTHROPIC_MODEL": "claude-sonnet-5-5",
+    // アプリ側の利用上限（Anthropic 側の月額上限とは別の安全弁）
+    "AI_DAILY_REQUEST_LIMIT": "300",
+    "AI_DAILY_TOKEN_LIMIT": "3000000"
+  },
+  // AI アシスタントのレート制限（period は 10 か 60 秒）
+  "ratelimits": [
+    { "name": "AI_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 8, "period": 60 } },
+    { "name": "AI_GLOBAL_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }
+  ]
 }
