@@ -1,26 +1,265 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * SekiPita デザイントークン
+ *
+ * 1層目: shadcn/ui のセマンティックトークン（--background, --primary ...）
+ *        ベース Zinc / Primary 藍 / Radius 6px
+ * 2層目: 予約ボード専用のドメイントークン（--status-*, --conflict-*, --ai-* ...）
+ *        予約ブロック・バッジ・一覧・AI提案など、業務上の意味を持つ色はすべてここ経由で使う
+ *
+ * グリッド寸法（スロット幅・行高など）はドラッグ計算でも使うため TS 側
+ * （src/lib/design/grid.ts）を正とし、グリッドのルート要素に CSS 変数として注入する。
+ */
 
 @theme inline {
+  /* ---- shadcn semantic ---- */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  /* ---- domain: reservation status ---- */
+  --color-status-confirmed: var(--status-confirmed);
+  --color-status-confirmed-border: var(--status-confirmed-border);
+  --color-status-confirmed-foreground: var(--status-confirmed-foreground);
+  --color-status-tentative: var(--status-tentative);
+  --color-status-tentative-border: var(--status-tentative-border);
+  --color-status-tentative-foreground: var(--status-tentative-foreground);
+  --color-status-seated: var(--status-seated);
+  --color-status-seated-border: var(--status-seated-border);
+  --color-status-seated-foreground: var(--status-seated-foreground);
+  --color-status-cancelled: var(--status-cancelled);
+  --color-status-cancelled-border: var(--status-cancelled-border);
+  --color-status-cancelled-foreground: var(--status-cancelled-foreground);
+
+  /* ---- domain: validation ---- */
+  --color-conflict: var(--conflict);
+  --color-conflict-border: var(--conflict-border);
+  --color-conflict-foreground: var(--conflict-foreground);
+  --color-warning: var(--warning);
+  --color-warning-border: var(--warning-border);
+  --color-warning-foreground: var(--warning-foreground);
+
+  /* ---- domain: AI ---- */
+  --color-ai: var(--ai);
+  --color-ai-foreground: var(--ai-foreground);
+  --color-ai-subtle: var(--ai-subtle);
+  --color-ai-highlight: var(--ai-highlight);
+
+  /* ---- domain: grid ---- */
+  --color-now-line: var(--now-line);
+  --color-grid-line: var(--grid-line);
+  --color-break-band: var(--break-band);
+
+  /* ---- typography ---- */
+  --font-sans: var(--font-inter), var(--font-noto-jp), "Hiragino Sans", system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-heading: var(--font-sans);
+
+  /* ---- radius（基準 6px） ---- */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* ---- motion ---- */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-ai-highlight: ai-highlight var(--duration-highlight) var(--ease-out-soft) both;
+
+  @keyframes ai-highlight {
+    0%, 30% { box-shadow: 0 0 0 3px var(--ai-highlight); }
+    100% { box-shadow: 0 0 0 0 transparent; }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+:root {
+  --radius: 0.375rem;
+
+  /* ベース: Zinc */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.141 0.005 285.823);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.141 0.005 285.823);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.141 0.005 285.823);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: oklch(0.5 0.016 285.938);
+  --accent: oklch(0.967 0.001 286.375);
+  --accent-foreground: oklch(0.21 0.006 285.885);
+  --border: oklch(0.92 0.004 286.32);
+  --input: oklch(0.92 0.004 286.32);
+
+  /* Primary: 藍（あい） */
+  --primary: oklch(0.42 0.12 258);
+  --primary-foreground: oklch(0.985 0 0);
+  --ring: oklch(0.6 0.11 258);
+  --destructive: oklch(0.577 0.245 27.325);
+
+  --chart-1: oklch(0.42 0.12 258);
+  --chart-2: oklch(0.62 0.1 258);
+  --chart-3: oklch(0.8 0.06 258);
+  --chart-4: oklch(0.55 0.2 295);
+  --chart-5: oklch(0.7 0.01 286);
+
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.141 0.005 285.823);
+  --sidebar-primary: oklch(0.42 0.12 258);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.967 0.001 286.375);
+  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
+  --sidebar-border: oklch(0.92 0.004 286.32);
+  --sidebar-ring: oklch(0.6 0.11 258);
+
+  /* 予約ステータス */
+  --status-confirmed: oklch(0.955 0.025 258);
+  --status-confirmed-border: oklch(0.48 0.11 258);
+  --status-confirmed-foreground: oklch(0.3 0.08 258);
+  --status-tentative: oklch(1 0 0);
+  --status-tentative-border: oklch(0.6 0.09 258);
+  --status-tentative-foreground: oklch(0.3 0.08 258);
+  --status-seated: oklch(0.94 0.004 286);
+  --status-seated-border: oklch(0.76 0.01 286);
+  --status-seated-foreground: oklch(0.4 0.012 286);
+  --status-cancelled: oklch(0.985 0 0);
+  --status-cancelled-border: oklch(0.88 0.005 286);
+  --status-cancelled-foreground: oklch(0.5 0.012 286);
+
+  /* 検証（重複・営業時間外 = conflict / 定員超過 = warning） */
+  --conflict: oklch(0.97 0.02 25);
+  --conflict-border: oklch(0.58 0.21 27);
+  --conflict-foreground: oklch(0.46 0.17 27);
+  --warning: oklch(0.975 0.045 85);
+  --warning-border: oklch(0.78 0.15 75);
+  --warning-foreground: oklch(0.45 0.1 60);
+
+  /* AI（Primary と区別するため別系統のバイオレット） */
+  --ai: oklch(0.52 0.2 295);
+  --ai-foreground: oklch(0.42 0.17 295);
+  --ai-subtle: oklch(0.965 0.025 295);
+  --ai-highlight: oklch(0.8 0.12 295);
+
+  /* グリッド */
+  --now-line: oklch(0.62 0.2 35);
+  --grid-line: oklch(0.95 0.003 286);
+  --break-band: oklch(0.96 0.003 286);
+
+  /* モーション・重なり順 */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-highlight: 2400ms;
+  --z-sticky: 10;
+  --z-drag: 30;
+  --z-overlay: 40;
+  --z-toast: 50;
+}
+
+/* ダーク: トークンのみ定義（画面実装はライトのみ） */
+.dark {
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.21 0.006 285.885);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --primary: oklch(0.7 0.11 258);
+  --primary-foreground: oklch(0.18 0.04 258);
+  --ring: oklch(0.6 0.11 258);
+  --destructive: oklch(0.704 0.191 22.216);
+
+  --status-confirmed: oklch(0.3 0.06 258);
+  --status-confirmed-border: oklch(0.65 0.11 258);
+  --status-confirmed-foreground: oklch(0.92 0.03 258);
+  --status-tentative: oklch(0.21 0.006 285.885);
+  --status-tentative-border: oklch(0.6 0.09 258);
+  --status-tentative-foreground: oklch(0.9 0.03 258);
+  --status-seated: oklch(0.27 0.006 286);
+  --status-seated-border: oklch(0.45 0.01 286);
+  --status-seated-foreground: oklch(0.78 0.01 286);
+  --status-cancelled: oklch(0.18 0.005 286);
+  --status-cancelled-border: oklch(0.32 0.006 286);
+  --status-cancelled-foreground: oklch(0.6 0.01 286);
+
+  --conflict: oklch(0.3 0.07 25);
+  --conflict-border: oklch(0.68 0.19 25);
+  --conflict-foreground: oklch(0.85 0.08 25);
+  --warning: oklch(0.32 0.06 80);
+  --warning-border: oklch(0.75 0.14 80);
+  --warning-foreground: oklch(0.9 0.08 85);
+
+  --ai: oklch(0.7 0.16 295);
+  --ai-foreground: oklch(0.85 0.09 295);
+  --ai-subtle: oklch(0.28 0.06 295);
+  --ai-highlight: oklch(0.6 0.16 295);
+
+  --now-line: oklch(0.72 0.17 40);
+  --grid-line: oklch(1 0 0 / 6%);
+  --break-band: oklch(1 0 0 / 4%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+@layer utilities {
+  /* 時刻・人数など桁を揃えたい数字 */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
