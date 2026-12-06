@@ -1,11 +1,6 @@
 import type { ReservationStatus } from "@sekipita/shared";
 
-export const STATUS_LABEL: Record<ReservationStatus, string> = {
-  confirmed: "確定",
-  tentative: "仮予約",
-  seated: "来店済",
-  cancelled: "キャンセル",
-};
+export { STATUS_LABEL } from "@sekipita/shared";
 
 /** 予約ブロック用（グリッド） */
 export const STATUS_BLOCK_CLASS: Record<ReservationStatus, string> = {
