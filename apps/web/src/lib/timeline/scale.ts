@@ -51,6 +51,13 @@ export function buildTimeScale(period: PeriodFilter, m: GridMetrics) {
     return Math.min(seg.start + slot * SLOT_MINUTES, seg.end);
   }
 
+  /** X座標を含むスロットの開始時刻（分）。休憩帯・範囲外は null（クリックで新規作成する枠の判定用） */
+  function slotAt(px: number): number | null {
+    const seg = segments.find((s) => px >= s.x && px < s.x + s.width);
+    if (!seg) return null;
+    return seg.start + Math.floor((px - seg.x) / m.slotWidth) * SLOT_MINUTES;
+  }
+
   /** 範囲がスケール内に（一部でも）入っているか */
   function isVisible(start: string, end: string): boolean {
     const s = toMinutes(start);
@@ -71,7 +78,7 @@ export function buildTimeScale(period: PeriodFilter, m: GridMetrics) {
     return out;
   });
 
-  return { segments, bands, width, toX, fromX, isVisible, labels };
+  return { segments, bands, width, toX, fromX, slotAt, isVisible, labels };
 }
 
 export type TimeScale = ReturnType<typeof buildTimeScale>;

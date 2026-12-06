@@ -7,6 +7,12 @@ import type { PeriodFilter } from "../timeline/scale";
 export type StatusFilter = "active" | "all" | ReservationStatus;
 export type BoardView = "timeline" | "list";
 
+/** 予約エディタ（ドロワー）の状態 */
+export type EditorState =
+  | { mode: "create"; defaults: { tableId?: string; reservationDate: string; startTime?: string } }
+  | { mode: "edit"; reservationId: string }
+  | null;
+
 type BoardState = {
   /** 表示中の日付。マウント時に店舗の「今日」を入れる（プリレンダー時に時刻を読まないため） */
   date: string;
@@ -15,6 +21,7 @@ type BoardState = {
   search: string;
   view: BoardView;
   aiPanelOpen: boolean;
+  editor: EditorState;
   setDate: (date: string) => void;
   shiftDate: (days: number) => void;
   goToday: () => void;
@@ -23,6 +30,9 @@ type BoardState = {
   setSearch: (q: string) => void;
   setView: (v: BoardView) => void;
   toggleAiPanel: () => void;
+  openCreate: (defaults?: { tableId?: string; startTime?: string; reservationDate?: string }) => void;
+  openEdit: (reservationId: string) => void;
+  closeEditor: () => void;
 };
 
 export const useBoardStore = create<BoardState>((set) => ({
@@ -32,6 +42,7 @@ export const useBoardStore = create<BoardState>((set) => ({
   search: "",
   view: "timeline",
   aiPanelOpen: true,
+  editor: null,
   setDate: (date) => set({ date }),
   shiftDate: (days) => set((s) => ({ date: addDays(s.date, days) })),
   goToday: () => set({ date: todayInStore() }),
@@ -40,4 +51,8 @@ export const useBoardStore = create<BoardState>((set) => ({
   setSearch: (search) => set({ search }),
   setView: (view) => set({ view }),
   toggleAiPanel: () => set((s) => ({ aiPanelOpen: !s.aiPanelOpen })),
+  openCreate: (defaults = {}) =>
+    set((s) => ({ editor: { mode: "create", defaults: { reservationDate: s.date, ...defaults } } })),
+  openEdit: (reservationId) => set({ editor: { mode: "edit", reservationId } }),
+  closeEditor: () => set({ editor: null }),
 }));

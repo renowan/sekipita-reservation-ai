@@ -2,7 +2,7 @@
 
 import { format, parseISO } from "date-fns";
 import { ja } from "date-fns/locale";
-import { CalendarDays, ChevronLeft, ChevronRight, LogOut, RotateCcw, Search } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, LogOut, Plus, RotateCcw, Search } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -24,7 +24,7 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
 ];
 
 export function BoardHeader({ isToday }: { isToday: boolean }) {
-  const { date, period, statusFilter, search, setDate, shiftDate, goToday, setPeriod, setStatusFilter, setSearch } =
+  const { date, period, statusFilter, search, setDate, shiftDate, goToday, setPeriod, setStatusFilter, setSearch, openCreate } =
     useBoardStore();
   const reset = useResetDemo();
   const logout = useLogout();
@@ -106,6 +106,10 @@ export function BoardHeader({ isToday }: { isToday: boolean }) {
       </div>
 
       <div className="ml-auto flex items-center gap-1">
+        <Button size="sm" onClick={() => openCreate()} disabled={!date}>
+          <Plus />
+          予約を追加
+        </Button>
         <Button
           variant="outline"
           size="sm"
