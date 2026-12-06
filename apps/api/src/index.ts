@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppEnv } from "./env";
@@ -15,6 +16,8 @@ const app = new Hono<AppEnv>().basePath("/api");
 
 app.use(logger());
 app.use(secureHeaders());
+// 一括操作でも数十件程度。巨大なリクエストは早期に弾く
+app.use(bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "payload_too_large" }, 413) }));
 
 app.get("/health", (c) => c.json({ ok: true }));
 app.route("/auth", authRoutes);

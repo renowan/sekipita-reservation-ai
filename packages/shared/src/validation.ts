@@ -75,3 +75,29 @@ export function validateReservations(reservations: Candidate[], tables: Restaura
 
   return issues;
 }
+
+/** 保存を止める問題（重複・営業時間外・存在しない席）と、警告に留める問題（定員超過） */
+const BLOCKING_KINDS = new Set<ValidationIssue["kind"]>(["overlap", "outside_hours", "unknown_table"]);
+
+export function isBlockingIssue(issue: ValidationIssue): boolean {
+  return BLOCKING_KINDS.has(issue.kind);
+}
+
+/**
+ * 変更された予約に関係する問題だけを抽出する。
+ * 既存データにもともとある問題で、今回の操作を止めないようにするため。
+ */
+export function validateChanges(
+  next: Candidate[],
+  tables: RestaurantTable[],
+  touchedIds: Iterable<string>,
+): { blocking: ValidationIssue[]; warnings: ValidationIssue[] } {
+  const touched = new Set(touchedIds);
+  const relevant = validateReservations(next, tables).filter(
+    (i) => touched.has(i.reservationId) || (i.kind === "overlap" && touched.has(i.conflictWithId)),
+  );
+  return {
+    blocking: relevant.filter(isBlockingIssue),
+    warnings: relevant.filter((i) => !isBlockingIssue(i)),
+  };
+}
