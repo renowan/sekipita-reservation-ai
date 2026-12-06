@@ -2,10 +2,18 @@
 
 import { format, parseISO } from "date-fns";
 import { ja } from "date-fns/locale";
-import { CalendarDays, ChevronLeft, ChevronRight, LogOut, Plus, RotateCcw, Search, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, Keyboard, LogOut, MoreHorizontal, Plus, RotateCcw, Search, Undo2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,6 +23,7 @@ import { useLogout, useResetDemo } from "@/lib/api/queries";
 import { useUndo } from "@/lib/board/use-undo";
 import { useBoardStore, type StatusFilter } from "@/lib/store/board";
 import type { PeriodFilter } from "@/lib/timeline/scale";
+import { ShortcutsDialog } from "./shortcuts-dialog";
 
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "active", label: "キャンセル以外" },
@@ -32,7 +41,31 @@ export function BoardHeader({ isToday }: { isToday: boolean }) {
   const { undo, latest, isPending: undoing } = useUndo();
   const logout = useLogout();
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const day = date ? parseISO(date) : undefined;
+
+  // 単キーのショートカット（入力中・ダイアログ表示中は無効）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=menu], [role=listbox]")) return;
+      if (useBoardStore.getState().editor || document.querySelector("[role=dialog]")) return;
+      const actions: Record<string, () => void> = {
+        "[": () => shiftDate(-1),
+        "]": () => shiftDate(1),
+        t: goToday,
+        n: () => openCreate(),
+        "?": () => setShortcutsOpen(true),
+      };
+      const action = actions[e.key.toLowerCase()];
+      if (!action || !date) return;
+      e.preventDefault();
+      action();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [date, shiftDate, goToday, openCreate]);
 
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background px-5 py-2.5">
@@ -115,7 +148,7 @@ export function BoardHeader({ isToday }: { isToday: boolean }) {
             <span tabIndex={latest ? -1 : 0}>
               <Button variant="outline" size="sm" onClick={() => undo()} disabled={!latest || undoing} aria-keyshortcuts="Meta+Z Control+Z">
                 <Undo2 />
-                元に戻す
+                <span className="hidden xl:inline">元に戻す</span>
               </Button>
             </span>
           </TooltipTrigger>
@@ -127,24 +160,28 @@ export function BoardHeader({ isToday }: { isToday: boolean }) {
           <Plus />
           予約を追加
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => reset.mutate(undefined, { onSuccess: goToday })}
-          disabled={reset.isPending}
-        >
-          <RotateCcw className={reset.isPending ? "animate-spin" : undefined} />
-          デモをリセット
-        </Button>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="ログアウト" onClick={() => logout.mutate()}>
-              <LogOut />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="その他のメニュー">
+              {reset.isPending ? <RotateCcw className="animate-spin" /> : <MoreHorizontal />}
             </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">ログアウト</TooltipContent>
-        </Tooltip>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-52">
+            <DropdownMenuItem onSelect={() => setShortcutsOpen(true)}>
+              <Keyboard /> キーボードショートカット
+              <DropdownMenuShortcut>?</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={reset.isPending} onSelect={() => reset.mutate(undefined, { onSuccess: goToday })}>
+              <RotateCcw /> デモデータをリセット
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => logout.mutate()}>
+              <LogOut /> ログアウト
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </header>
   );
 }
