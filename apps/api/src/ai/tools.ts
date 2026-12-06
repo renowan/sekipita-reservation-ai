@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import {
   AVAILABILITY_RANGE_MAX_DAYS,
   RESERVATION_STATUSES,
+  STATUS_LABEL,
   TABLE_AREAS,
   WEEKDAYS,
   dateSchema,
@@ -108,6 +109,7 @@ export const AI_TOOLS: Anthropic.Beta.BetaTool[] = [
       "create: table_id・reservation_date・start_time・end_time・guest_name・party_size が必須。複数卓を結合する場合は同じ group_key を付けて卓ごとに create する（party_size は全卓同じ総人数）。",
       "update: id と変える項目だけを指定し、他は null。結合予約の席は変更できない。",
       "delete: id のみ。来店しない予約は削除ではなく status を cancelled にする方がよい。",
+      "status の値: confirmed（確定）/ tentative（仮予約）/ seated（来店済）/ cancelled（キャンセル）。",
     ].join("\n"),
     strict: true,
     input_schema: {
@@ -237,7 +239,8 @@ function compact(r: Reservation) {
     time: `${r.startTime}-${r.endTime}`,
     guest: r.guestName,
     party: r.partySize,
-    status: r.status,
+    // AI が回答にそのまま書き写すので、表示名（確定・仮予約など）で渡す
+    status: STATUS_LABEL[r.status],
     notes: r.notes,
     by: r.createdBy,
   };
@@ -304,7 +307,7 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
         bookings: s.bookings,
         guests: s.guests,
         byPeriod: s.byPeriod,
-        byStatus: s.byStatus,
+        byStatus: Object.fromEntries(Object.entries(s.byStatus).map(([k, n]) => [STATUS_LABEL[k as keyof typeof STATUS_LABEL], n])),
         peak: s.peak,
         occupancy: s.occupancy.filter((o) => o.tables > 0),
         inUse: s.inUse,

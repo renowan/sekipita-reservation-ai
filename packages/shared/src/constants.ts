@@ -1,6 +1,13 @@
 /** 予約ステータス */
 export const RESERVATION_STATUSES = ["confirmed", "tentative", "seated", "cancelled"] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+/** ステータスの表示名（画面と、AI に渡すツール結果で共通） */
+export const STATUS_LABEL: Record<ReservationStatus, string> = {
+  confirmed: "確定",
+  tentative: "仮予約",
+  seated: "来店済",
+  cancelled: "キャンセル",
+};
 
 /** 席エリア */
 export const TABLE_AREAS = ["window", "center", "private", "counter"] as const;
