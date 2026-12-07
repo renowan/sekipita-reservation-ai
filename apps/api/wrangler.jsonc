@@ -13,9 +13,11 @@
     "AI_DAILY_REQUEST_LIMIT": "300",
     "AI_DAILY_TOKEN_LIMIT": "3000000"
   },
-  // AI アシスタントのレート制限（period は 10 か 60 秒）
+  // レート制限（period は 10 か 60 秒）
   "ratelimits": [
     { "name": "AI_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 8, "period": 60 } },
-    { "name": "AI_GLOBAL_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }
+    { "name": "AI_GLOBAL_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
+    // ログイン試行（全体）。パスコードの総当たり対策
+    { "name": "LOGIN_RATE_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }
   ]
 }

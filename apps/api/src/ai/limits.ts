@@ -8,7 +8,7 @@ export type LimitResult = { ok: true; day: string } | { ok: false; reason: "rate
 
 /**
  * AI 呼び出しの前に通す制限。
- * 1. 接続元ごと・全体の短時間レート制限（Workers Rate Limiting）
+ * 1. セッションごと・全体の短時間レート制限（Workers Rate Limiting）
  * 2. 1日あたりのリクエスト数・トークン数の上限（DB で集計）
  * リクエスト数は呼び出し前に加算して、同時に大量に来ても上限を超えないようにする。
  */

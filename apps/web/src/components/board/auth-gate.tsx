@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ApiError } from "@/lib/api/client";
 import { useAuth, useLogin } from "@/lib/api/queries";
 
 /** 単一デモユーザーの簡易認証ゲート。?code=xxx でワンクリックログイン */
@@ -61,7 +62,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 onChange={(e) => setPasscode(e.target.value)}
                 aria-invalid={login.isError}
               />
-              {login.isError && <p className="text-sm text-destructive">パスコードが違います</p>}
+              {login.isError && (
+                <p className="text-sm text-destructive">
+                  {login.error instanceof ApiError && login.error.status === 429 ? "試行が多すぎます。1分ほど待ってからお試しください" : "パスコードが違います"}
+                </p>
+              )}
             </div>
             <Button type="submit" className="w-full" disabled={!passcode}>
               ログイン

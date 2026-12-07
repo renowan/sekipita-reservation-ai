@@ -41,11 +41,19 @@ export function clearSession(c: Context<AppEnv>) {
   deleteCookie(c, COOKIE_NAME, { path: "/", secure: isHttps(c) });
 }
 
-export async function hasValidSession(c: Context<AppEnv>): Promise<boolean> {
+/**
+ * 有効なセッションの識別子（発行時刻）。無効なら null。
+ * レート制限のキーにも使う。本番は Web(Vercel) から転送されて届くため、接続元 IP は利用者を区別できない。
+ */
+export async function sessionId(c: Context<AppEnv>): Promise<string | null> {
   const value = await getSignedCookie(c, c.env.SESSION_SECRET, COOKIE_NAME);
-  if (!value) return false;
+  if (!value) return null;
   const issuedAt = Number(value);
-  return Number.isFinite(issuedAt) && Date.now() - issuedAt < SESSION_MAX_AGE * 1000;
+  return Number.isFinite(issuedAt) && Date.now() - issuedAt < SESSION_MAX_AGE * 1000 ? value : null;
+}
+
+export async function hasValidSession(c: Context<AppEnv>): Promise<boolean> {
+  return (await sessionId(c)) !== null;
 }
 
 export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {

@@ -8,13 +8,15 @@ import { createDb } from "../db/client";
 import { toRestaurantTable } from "../db/mappers";
 import { restaurantTables } from "../db/schema";
 import type { AppEnv } from "../env";
+import { sessionId } from "../lib/auth";
 import { validate } from "../lib/validator";
 
 export const aiRoutes = new Hono<AppEnv>().post("/chat", validate("json", aiChatRequestSchema), async (c) => {
   const { date, messages } = c.req.valid("json");
   const db = createDb(c.env.DATABASE_URL);
 
-  const quota = await acquireAiQuota(c.env, db, c.req.header("cf-connecting-ip") ?? "local");
+  // requireSession を通っているので必ずある。利用者ごとの制限はセッション単位で数える
+  const quota = await acquireAiQuota(c.env, db, `session:${(await sessionId(c)) ?? "unknown"}`);
   if (!quota.ok) {
     return c.json(
       {
