@@ -121,11 +121,21 @@ export function useResetDemo() {
   });
 }
 
+/**
+ * ログイン状態を確定させる。
+ * 初回表示では「ログイン済みか」の確認と ?code= の自動ログインが同時に走る。
+ * 確認の応答（未ログイン）があとから届くと、ログイン成功を上書きしてしまうので、先に取り消す。
+ */
+export async function setAuthenticated(qc: QueryClient, value: boolean) {
+  await qc.cancelQueries({ queryKey: queryKeys.auth });
+  qc.setQueryData(queryKeys.auth, value);
+}
+
 export function useLogin() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: api.login,
-    onSuccess: () => qc.setQueryData(queryKeys.auth, true),
+    onSuccess: () => setAuthenticated(qc, true),
   });
 }
 
@@ -135,7 +145,7 @@ export function useLogout() {
     mutationFn: api.logout,
     onSuccess: () => {
       qc.clear();
-      qc.setQueryData(queryKeys.auth, false);
+      return setAuthenticated(qc, false);
     },
   });
 }
