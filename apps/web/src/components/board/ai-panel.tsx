@@ -2,7 +2,8 @@
 
 import { AI_LIMITS } from "@sekipita/shared";
 import { useMutation } from "@tanstack/react-query";
-import { Check, Loader2, PanelRightClose, PanelRightOpen, RotateCcw, Send, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Loader2, PanelRightClose, PanelRightOpen, RotateCcw, Send, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -102,6 +103,9 @@ export function AiPanel() {
               話し言葉で依頼できます。
             </p>
             <p className="text-xs text-muted-foreground">変更は「提案」として表示され、確認してから適用します。</p>
+            <Link href="/about#ai" className="inline-flex items-center gap-0.5 text-xs text-ai-foreground underline-offset-4 hover:underline">
+              AI の仕組み <ArrowRight className="size-3" />
+            </Link>
           </div>
         ) : (
           items.map((item) => <Message key={item.id} item={item} />)

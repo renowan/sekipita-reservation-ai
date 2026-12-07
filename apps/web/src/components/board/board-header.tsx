@@ -2,7 +2,8 @@
 
 import { format, parseISO } from "date-fns";
 import { ja } from "date-fns/locale";
-import { CalendarDays, ChevronLeft, ChevronRight, Keyboard, LogOut, MoreHorizontal, Plus, RotateCcw, Search, Undo2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Info, Keyboard, LogOut, MoreHorizontal, Plus, RotateCcw, Search, Undo2 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -170,6 +171,11 @@ export function BoardHeader({ isToday }: { isToday: boolean }) {
             <DropdownMenuItem onSelect={() => setShortcutsOpen(true)}>
               <Keyboard /> キーボードショートカット
               <DropdownMenuShortcut>?</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/about">
+                <Info /> 技術スタック・設計
+              </Link>
             </DropdownMenuItem>
             <DropdownMenuItem disabled={reset.isPending} onSelect={() => reset.mutate(undefined, { onSuccess: goToday })}>
               <RotateCcw /> デモデータをリセット
